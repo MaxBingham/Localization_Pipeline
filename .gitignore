@@ -10,15 +10,3 @@ venv/
 .env/
 .venv/
 
-# Large data folders - ignore contents but keep folders as placeholders
-data/kitti/*
-!data/kitti/.gitkeep
-data/lidaroc/*
-!data/lidaroc/.gitkeep
-
-# Results folder - ignore contents but keep folder as placeholder
-results/*
-!results/.gitkeep
-
-# Externe Repositories - ignore contents
-external/*

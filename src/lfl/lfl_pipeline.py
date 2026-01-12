@@ -2,7 +2,7 @@ import subprocess
 import os
 from pathlib import Path
 
-def run_kiss_icp(sequence, data_root, visualize):
+def run_kiss_icp(sequence, data_root, visualize, fault_model):
     cmd = [
         "kiss_icp_pipeline",
         "--dataloader", "kitti",
@@ -11,6 +11,10 @@ def run_kiss_icp(sequence, data_root, visualize):
 
     if visualize:
         cmd.append("--visualize")
+
+    if fault_model.lower() != "none":
+        cmd.append("--fault_model")
+        cmd.append(fault_model.lower())
 
     cmd.append(f"../../../{data_root}")
 
@@ -33,7 +37,6 @@ def run_evo(sequence, result_dir, visualize):
     out_dir = result_dir / "evo"
     out_dir.mkdir(exist_ok=True)
 
-    # Run evo_ape
     ape_cmd = [
         "evo_ape", "kitti",
         gt, est,
@@ -69,6 +72,7 @@ def run_lfl(args):
         sequence=args.sequence,
         data_root=args.data_root,
         visualize=args.visualize,
+        fault_model=args.fault_model,
     )
 
     run_evo(
