@@ -9,6 +9,7 @@ dependencies = []
 
 [project.scripts]
 lfl_pipeline = "lfl.cli:main"
+lfa = "lfa.cli:main"
 
 [tool.setuptools]
 packages = ["lfl"]

@@ -3,7 +3,7 @@ import numpy as np
 def apply_dirt(points: np.ndarray) -> np.ndarray:
     """Applies a dirt fault model to the point cloud by randomly removing points."""
 
-    keep_pct = 0.01  # Keep 1% of the points
+    keep_pct = 0.20  # Keep 20% of the points
 
     N = points.shape[0]
     keep_idx = np.random.choice(N, size=int(keep_pct * N), replace=False)
