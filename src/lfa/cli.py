@@ -35,6 +35,14 @@ def main():
         help="Fault model to apply (e.g., dirt, fog)"
     )
     parser.add_argument(
+        "--metric",
+        nargs="+",
+        choices=["distribution", "hausdorff", "chamfer", "sdasn"],
+        metavar="METRIC",
+        default=[],
+        help="[Optional] Metrics to compute (e.g., distribution, chamfer). Default: None"
+    )
+    parser.add_argument(
         "--visualize",
         action="store_true",
         help="[Optional] Whether to visualize the results"

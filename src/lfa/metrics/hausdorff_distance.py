@@ -1,5 +1,6 @@
 import numpy as np
 from typing import Tuple, Dict
+from scipy.spatial import cKDTree
 
 
 def modified_hausdorff_distance(pc1: np.ndarray, pc2: np.ndarray) -> float:
@@ -29,18 +30,19 @@ def modified_hausdorff_distance(pc1: np.ndarray, pc2: np.ndarray) -> float:
     pc1_xyz = pc1[:, :3]
     pc2_xyz = pc2[:, :3]
     
-    # Compute min distances from pc1 to pc2
-    distances_1_to_2 = np.min(np.linalg.norm(pc1_xyz[:, np.newaxis, :] - pc2_xyz[np.newaxis, :, :], axis=2), axis=1)
+
+    # Build KD-Trees
+    tree_2 = cKDTree(pc2_xyz)
+    tree_1 = cKDTree(pc1_xyz)
+
+    # Nearest-neighbor distances
+    distances_1_to_2, _ = tree_2.query(pc1_xyz)
+    distances_2_to_1, _ = tree_1.query(pc2_xyz)
+
     mean_1_to_2 = np.mean(distances_1_to_2)
-    
-    # Compute min distances from pc2 to pc1
-    distances_2_to_1 = np.min(np.linalg.norm(pc2_xyz[:, np.newaxis, :] - pc1_xyz[np.newaxis, :, :], axis=2), axis=1)
     mean_2_to_1 = np.mean(distances_2_to_1)
-    
-    # Modified Hausdorff Distance is the maximum of the two mean distances
-    mhd = max(mean_1_to_2, mean_2_to_1)
-    
-    return mhd
+
+    return max(mean_1_to_2, mean_2_to_1)
 
 
 def compare_point_clouds_hausdorff(data_list: Dict[str, np.ndarray]) -> Dict[str, float]:

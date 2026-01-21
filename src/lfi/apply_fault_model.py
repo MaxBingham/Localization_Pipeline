@@ -14,7 +14,7 @@ def apply_fault_model(points: np.ndarray, faultmodel: str) -> np.ndarray:
     """
 
     if faultmodel == "dirt":
-        return apply_dirt(points)
+        return apply_dirt(points, keep_pct=0.50)
     else:
         raise ValueError(f"Unknown fault model: {faultmodel}")
 
