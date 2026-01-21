@@ -11,6 +11,12 @@ lidar-fault-localization/
 │   │   ├── poses/
 │   │   └── sequences/
 │   └── lidaroc
+│       ├── 5m/
+│       │   ├── 2_cover/
+│       │   ├── 4_mudDrop/
+│       │   └── ...
+│       │  
+│       └── 10m/
 │
 ├── external
 │   ├── evo             # Evo
@@ -19,14 +25,17 @@ lidar-fault-localization/
 ├── results             # Ergebnisse von KISS-ICP und EVO
 │
 ├── src
-│   ├── lfi    
+│   ├── lfa            # Implementierung von Analyse und Vergleich der Punktwolken
+│   │   └── metrics/   # Implementierungen der Analyse-Metriken 
+│   │   
+│   ├── lfi                 # Funktion zur Fehler-Injektion
 │   │   └── fault_models/   # Implementierungen der Fehlermodelle
 │   │   
 │   └── lfl                 # Automatiserung von KISS-ICP und EVO
 │
 ├── venv
 ├── .gitignore
-├── pyproject.toml          # Einstiegspunkt lfl-Pipeline
+├── pyproject.toml          # Einstiegspunkt der lfa und lfi Automatisierungen
 ├── README.md
 └── requirements.txt
 ```
@@ -70,6 +79,14 @@ make editable
 cd ../../
 pip install requirements.txt
 ```
+
+7. Automatisierungen verfügbar machen
+```
+pip install e .
+
+pip install e external/kiss-icp/python
+```
+
 ---
 
 ## Kurzanleitung
@@ -89,4 +106,18 @@ lfl_pipeline --sequence 03
 # Visualisiert Ergebnisse
 
 lfl_pipeline --sequence 03 --visualize --fault_model dirt      
+```
+
+3. lfa command Übersicht
+```
+lfa --help
+```
+
+4. Beispielaufruf
+```
+# Analyse mit LIDAROC Sequen 20m, starker Verschmutzung, Fehlermodell dirt
+# Metrik: Modified Hausdorff Distance
+
+lfa --sequence 20m --oc_type mudDrop --oc_level high --fault_model dirt --metric hausdorff
+   
 ```
