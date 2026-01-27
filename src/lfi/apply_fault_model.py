@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import numpy as np
 import json
 from lfi.fault_models.dirt import apply_dirt
@@ -20,7 +21,7 @@ _FAULT_STATS = {
     "total_modified": 0,
 }
 
-_STATS_FILE = Path("/tmp/lfi_stats.json")
+_STATS_FILE = Path(os.environ.get("LFI_STATS_FILE", "/tmp/lfi_stats.json"))
 
 
 def apply_fault_model(
@@ -48,6 +49,7 @@ def apply_fault_model(
         _FAULT_STATS["total_frames"] += 1
         _FAULT_STATS["total_points"] += n_in
         _FAULT_STATS["total_deleted"] += n_in - result.shape[0]
+        save_fault_stats()
 
         return result
 
@@ -65,6 +67,7 @@ def apply_fault_model(
         _FAULT_STATS["total_deleted"] += n_in - result.shape[0]
         _FAULT_STATS["total_backscattered"] += sim.stats.get("backscattered", 0)
         _FAULT_STATS["total_modified"] += sim.stats.get("modified", 0)
+        save_fault_stats()
 
         return result
 
@@ -82,6 +85,7 @@ def apply_fault_model(
         _FAULT_STATS["total_deleted"] += n_in - result.shape[0]
         _FAULT_STATS["total_backscattered"] += sim.stats.get("backscattered", 0)
         _FAULT_STATS["total_modified"] += sim.stats.get("modified", 0)
+        save_fault_stats()
 
         return result
 
@@ -103,6 +107,8 @@ def reset_fault_stats() -> None:
         "total_backscattered": 0,
         "total_modified": 0,
     })
+    if _STATS_FILE.exists():
+        _STATS_FILE.unlink()
 
 
 def save_fault_stats() -> None:
