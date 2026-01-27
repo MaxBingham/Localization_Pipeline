@@ -4,7 +4,6 @@ import os
 import subprocess
 from importlib.util import find_spec
 from pathlib import Path
-from lfi.apply_fault_model import save_fault_stats
 
 
 def _should_force_agg() -> bool:
@@ -112,9 +111,6 @@ def run_lfl(args):
         visibility=args.visibility,
         rain_rate=args.rain_rate,
     )
-
-    # Save fault stats to file for the parent process to read
-    save_fault_stats()
 
     run_evo(
         sequence=args.sequence,
