@@ -1,8 +1,9 @@
+
 import subprocess
 import os
 from pathlib import Path
 
-def run_kiss_icp(sequence, data_root, visualize, fault_model):
+def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_rate):
     cmd = [
         "kiss_icp_pipeline",
         "--dataloader", "kitti",
@@ -15,6 +16,10 @@ def run_kiss_icp(sequence, data_root, visualize, fault_model):
     if fault_model.lower() != "none":
         cmd.append("--fault_model")
         cmd.append(fault_model.lower())
+        cmd.append("--visibility")
+        cmd.append(str(visibility))
+        cmd.append("--rain_rate")
+        cmd.append(str(rain_rate))
 
     cmd.append(f"../../../{data_root}")
 
@@ -72,7 +77,8 @@ def run_lfl(args):
         sequence=args.sequence,
         data_root=args.data_root,
         visualize=args.visualize,
-        fault_model=args.fault_model,
+        fault_model=args.fault_model,        visibility=args.visibility,
+        rain_rate=args.rain_rate,
     )
 
     run_evo(

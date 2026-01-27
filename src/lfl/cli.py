@@ -32,7 +32,19 @@ def main():
     parser.add_argument(
         "--fault_model",
         default="None",
-        help="[Optional] Fault model to apply (e.g., dirt, fog)"
+        help="[Optional] Fault model to apply (e.g., dirt, fog, rain)"
+    )
+    parser.add_argument(
+        "--visibility",
+        type=float,
+        default=0.1,
+        help="[Optional] Visibility parameter for fog (default: 0.1)"
+    )
+    parser.add_argument(
+        "--rain_rate",
+        type=float,
+        default=10.0,
+        help="[Optional] Rain rate parameter for rain (default: 10.0)"
     )
 
     args = parser.parse_args()
