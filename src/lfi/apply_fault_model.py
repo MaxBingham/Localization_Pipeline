@@ -1,48 +1,118 @@
 from pathlib import Path
 import numpy as np
+import json
 from lfi.fault_models.dirt import apply_dirt
-# Import both the simulator classes and the convenience functions.
 from lfi.fault_models.FOG_Injector import FogSimulator
 from lfi.fault_models.RAIN_Injection import RainSimulator
 
-
+# Simulator cache
 _SIM_CACHE = {
-    "fog": None,  # FogSimulator instance or None
-    "rain": None,  # RainSimulator instance or None
+    "fog": {},
+    "rain": {},
 }
 
+# Global stats (single source of truth)
+_FAULT_STATS = {
+    "total_frames": 0,
+    "total_points": 0,
+    "total_deleted": 0,
+    "total_backscattered": 0,
+    "total_modified": 0,
+}
 
-def apply_fault_model(points: np.ndarray, faultmodel: str, visibility: float = 0.1, rain_rate: float = 10.0) -> np.ndarray:
+_STATS_FILE = Path("/tmp/lfi_stats.json")
+
+
+def apply_fault_model(
+    points: np.ndarray,
+    faultmodel: str | None,
+    visibility: float = 0.1,
+    rain_rate: float = 10.0,
+) -> np.ndarray:
     """
-    Applies a fault model to the point cloud by randomly removing points. Chooses python files based in lfi/fault_models/
-    Args:
-        points (np.ndarray): Input point cloud of shape (N, 3).
-        faultmodel (str): The fault model to apply. 
-    Returns:
-        np.ndarray: Point cloud after applying the fault model.
+    Apply a fault model to a LiDAR point cloud and update global statistics.
     """
 
-    # Treat explicit 'None' (string) or None as no-op
-    if faultmodel is None or (isinstance(faultmodel, str) and faultmodel.lower() == "none"):
+    if faultmodel is None or str(faultmodel).lower() == "none":
         return points
 
+    if points.ndim != 2 or points.shape[1] != 3:
+        raise ValueError("points must have shape (N, 3)")
+
+    n_in = points.shape[0]
+
+    # --- Dirt ---------------------------------------------------------------
     if faultmodel == "dirt":
-        return apply_dirt(points, keep_pct=0.50)
+        result = apply_dirt(points, keep_pct=0.50)
 
+        _FAULT_STATS["total_frames"] += 1
+        _FAULT_STATS["total_points"] += n_in
+        _FAULT_STATS["total_deleted"] += n_in - result.shape[0]
+
+        return result
+
+    # --- Fog ----------------------------------------------------------------
     if faultmodel == "fog":
-        if _SIM_CACHE["fog"] is None or _SIM_CACHE["fog"].V != visibility:
-            _SIM_CACHE["fog"] = FogSimulator(visibility)
-        return _SIM_CACHE["fog"].apply_noise_fog(points)
+        sim = _SIM_CACHE["fog"].get(visibility)
+        if sim is None:
+            sim = FogSimulator(visibility)
+            _SIM_CACHE["fog"][visibility] = sim
 
+        result = sim.apply_noise_fog(points)
+
+        _FAULT_STATS["total_frames"] += 1
+        _FAULT_STATS["total_points"] += n_in
+        _FAULT_STATS["total_deleted"] += n_in - result.shape[0]
+        _FAULT_STATS["total_backscattered"] += sim.stats.get("backscattered", 0)
+        _FAULT_STATS["total_modified"] += sim.stats.get("modified", 0)
+
+        return result
+
+    # --- Rain ---------------------------------------------------------------
     if faultmodel == "rain":
-        if _SIM_CACHE["rain"] is None or _SIM_CACHE["rain"].R != rain_rate:
-            _SIM_CACHE["rain"] = RainSimulator(rain_rate)
-        return _SIM_CACHE["rain"].apply_noise_rain(points)
-    else:
-        raise ValueError(f"Unknown fault model: {faultmodel}")
+        sim = _SIM_CACHE["rain"].get(rain_rate)
+        if sim is None:
+            sim = RainSimulator(rain_rate)
+            _SIM_CACHE["rain"][rain_rate] = sim
 
-    
+        result = sim.apply_noise_rain(points)
+
+        _FAULT_STATS["total_frames"] += 1
+        _FAULT_STATS["total_points"] += n_in
+        _FAULT_STATS["total_deleted"] += n_in - result.shape[0]
+        _FAULT_STATS["total_backscattered"] += sim.stats.get("backscattered", 0)
+        _FAULT_STATS["total_modified"] += sim.stats.get("modified", 0)
+
+        return result
+
+    raise ValueError(f"Unknown fault model: {faultmodel}")
 
 
-    
+# ---------------------------------------------------------------------------
 
+def get_fault_stats() -> dict:
+    return dict(_FAULT_STATS)
+
+
+def reset_fault_stats() -> None:
+    _FAULT_STATS.clear()
+    _FAULT_STATS.update({
+        "total_frames": 0,
+        "total_points": 0,
+        "total_deleted": 0,
+        "total_backscattered": 0,
+        "total_modified": 0,
+    })
+
+
+def save_fault_stats() -> None:
+    _STATS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(_STATS_FILE, "w") as f:
+        json.dump(_FAULT_STATS, f, indent=2)
+
+
+def load_fault_stats() -> dict:
+    if _STATS_FILE.exists():
+        with open(_STATS_FILE, "r") as f:
+            return json.load(f)
+    return {}
