@@ -83,7 +83,7 @@ def main():
     
     # Calculate total configs for overall progress
     if fault_model == "fog":
-        configs_per_seq = len(list(range(10, 251, 50)))
+        configs_per_seq = len(list(range(30, 251, 100)))
     elif fault_model == "rain":
         configs_per_seq = len(list(range(10, 101, 10)))
     else:

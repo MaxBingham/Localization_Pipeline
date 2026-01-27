@@ -1,7 +1,36 @@
 
-import subprocess
+import json
 import os
+import subprocess
+from importlib.util import find_spec
 from pathlib import Path
+from lfi.apply_fault_model import save_fault_stats
+
+
+def _should_force_agg() -> bool:
+    has_display = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    has_qt = any(
+        find_spec(pkg) is not None
+        for pkg in ("PyQt5", "PyQt6", "PySide2", "PySide6")
+    )
+    return not has_display or not has_qt
+
+
+def _configure_evo_backend(env: dict, out_dir: Path) -> dict:
+    if not _should_force_agg():
+        return env
+    env["MPLBACKEND"] = "Agg"
+    evo_home = out_dir / ".evo_home"
+    settings_path = evo_home / ".evo" / "settings.json"
+    settings_path.parent.mkdir(parents=True, exist_ok=True)
+    if not settings_path.exists():
+        from evo.tools.settings_template import DEFAULT_SETTINGS_DICT
+
+        settings = dict(DEFAULT_SETTINGS_DICT)
+        settings["plot_backend"] = "Agg"
+        settings_path.write_text(json.dumps(settings, indent=4, sort_keys=True))
+    env["HOME"] = str(evo_home)
+    return env
 
 def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_rate):
     cmd = [
@@ -66,8 +95,10 @@ def run_evo(sequence, result_dir, visualize):
             "--save_plot", str(out_dir / "rpe_xz.png"),
         ]
 
-    subprocess.run(ape_cmd, cwd=result_dir, check=True)
-    subprocess.run(rpe_cmd, cwd=result_dir, check=True)
+    env = _configure_evo_backend(os.environ.copy(), out_dir)
+
+    subprocess.run(ape_cmd, cwd=result_dir, check=True, env=env)
+    subprocess.run(rpe_cmd, cwd=result_dir, check=True, env=env)
 
 
 
@@ -77,13 +108,16 @@ def run_lfl(args):
         sequence=args.sequence,
         data_root=args.data_root,
         visualize=args.visualize,
-        fault_model=args.fault_model,        visibility=args.visibility,
+        fault_model=args.fault_model,
+        visibility=args.visibility,
         rain_rate=args.rain_rate,
     )
+
+    # Save fault stats to file for the parent process to read
+    save_fault_stats()
 
     run_evo(
         sequence=args.sequence,
         result_dir=result_dir,
         visualize=args.visualize,
     )
-
