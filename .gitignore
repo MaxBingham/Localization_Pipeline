@@ -4,6 +4,7 @@ __pycache__/
 
 # Packaging artifacts
 *.egg-info/
+build/
 data/
 
 # Virtual environments
