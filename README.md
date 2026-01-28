@@ -44,6 +44,24 @@ lidar-fault-localization/
 
 ## Einrichtung
 
+### Automatische Einrichtung (empfohlen)
+
+1. Repository clonen
+```
+git clone <repository-url>
+cd lidar-fault-localization
+```
+
+2. Setup-Script ausführen
+```
+chmod +x setup.sh
+./setup.sh
+```
+
+Das Script richtet automatisch die virtuelle Umgebung ein, installiert Abhängigkeiten und klont KISS-ICP.
+
+### Manuelle Einrichtung
+
 1. Python einrichten
 ```
 sudo apt update
@@ -52,39 +70,26 @@ sudo apt install python3-venv python3-pip python3-tk
 
 2. Repository clonen
 ```
-git clone git@gitlab.lrz.de:David.B/lidar-fault-localization.git
+git clone <repository-url>
+cd lidar-fault-localization
 ```
 
 3. Virtuelle Umgebung einrichten
 ```
-cd lidar-fault-localization
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-4. KISS-ICP Instanz in external/ clonen
+4. Abhängigkeiten installieren
 ```
-cd external
-git clone git@gitlab.lrz.de:David.B/kiss-icp.git
-```
-
-5. KISS-ICP einrichten
-```
-cd kiss-icp
-make editable
+pip install -e .
 ```
 
-6. Benötigte libraries installieren
+5. Daten herunterladen
 ```
-cd ../../
-pip install requirements.txt
-```
-
-7. Automatisierungen verfügbar machen
-```
-pip install e .
-
-pip install e external/kiss-icp/python
+# KITTI Odometry Dataset
+# Download von http://www.cvlibs.net/datasets/kitti/eval_odometry.php
+# Entpacken nach data/kitti/
 ```
 
 ---
