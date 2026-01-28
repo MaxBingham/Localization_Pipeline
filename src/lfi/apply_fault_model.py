@@ -94,8 +94,15 @@ def apply_fault_model(
 
 # ---------------------------------------------------------------------------
 
-def get_fault_stats() -> dict:
-    return dict(_FAULT_STATS)
+def reset_fault_stats():
+    global _FAULT_STATS
+    _FAULT_STATS = {
+        "total_frames": 0,
+        "total_points": 0,
+        "total_deleted": 0,
+        "total_backscattered": 0,
+        "total_modified": 0,
+    }
 
 
 def reset_fault_stats() -> None:
