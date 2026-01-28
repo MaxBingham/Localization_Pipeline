@@ -3,188 +3,164 @@
 import os
 import subprocess
 import argparse
+import json
 from pathlib import Path
 from tqdm import tqdm
 import sys
 from lfl.fault_stats_logger import FaultStatsLogger
-from lfi.apply_fault_model import get_fault_stats, reset_fault_stats, load_fault_stats
+from lfi.apply_fault_model import save_fault_stats, reset_fault_stats, load_fault_stats
 
 def run_lfl_model(
-                sequence: str, 
-                visualize: bool,
-                fault_model: str, 
-                visibility: float,
-                rain_rate: float,
-                pbar=None
-                ):
-    
-    """ 
-    Runs the LFL model with specified parameters and returns success status and message.
-    """
+    sequence: str,
+    visualize: bool,
+    fault_model: str,
+    visibility: float | None,
+    rain_rate: float | None,
+    data_root: str,
+    pbar=None,
+):
+    """Run one LFL experiment and return (ok, message, stats_dict)."""
 
     cmd = [
-        "python", "-m", "lfl.cli",
-        "--sequence", sequence,
-        "--fault_model", fault_model,
-        "--visibility", str(visibility),
-        "--rain_rate", str(rain_rate)
+        "python",
+        "-m",
+        "lfl.cli",
+        "--sequence",
+        sequence,
+        "--fault_model",
+        fault_model,
+        "--data_root",
+        data_root,
     ]
+
     if visualize:
-        cmd.append("--visualize")   
+        cmd.append("--visualize")
+
+    if fault_model == "fog" and visibility is not None:
+        cmd += ["--visibility", str(visibility)]
+    if fault_model == "rain" and rain_rate is not None:
+        cmd += ["--rain_rate", str(rain_rate)]
 
     try:
-        # Reset stats before each run
         reset_fault_stats()
-        
-        # Show startup message
+
         if pbar:
-            pbar.set_postfix_str(f"Initializing... vis={visibility}")
-        
-        # Run with real-time output (not captured)
-        result = subprocess.run(cmd, timeout=600)
+            pbar.set_postfix_str(f"Running vis={visibility} rain={rain_rate}")
+
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
 
         if result.returncode != 0:
-            return False, f"FAILED - vis={visibility}", None
-        else:
-            # Load stats from file written by subprocess
-            stats = load_fault_stats()
-            return True, f"✓ vis={visibility}", stats
-            
+            return False, result.stderr.strip() or "FAILED", None
+
+        stats = json.loads(result.stderr)
+        # Print the captured stdout to show progress and metrics
+        print(result.stdout)
+        return True, "ok", stats
+
     except subprocess.TimeoutExpired:
-        return False, f"TIMEOUT - vis={visibility} (exceeded 10 min)", None
+        return False, "TIMEOUT (600s)", None
     except Exception as e:
-        return False, f"ERROR - vis={visibility}: {str(e)[:100]}", None
+        return False, f"ERROR: {str(e)[:120]}", None
     
     
 
-def main(): 
+def main():
     parser = argparse.ArgumentParser(description="Automated Runner for LFL Models")
-    parser.add_argument("--fault_model", required=True, choices=["fog", "rain"], help="Fault model to run (fog or rain)")
-    parser.add_argument("--sequence", default="07", help="KITTI sequence to process (default: 07)")
-    parser.add_argument("--sequences", nargs="+", default=None, help="List of sequences to run (overrides --sequence if provided)")
+    parser.add_argument("--fault_model", required=True, choices=["fog", "rain"], help="Fault model to run")
+    parser.add_argument("--sequence", default="07", help="Single KITTI sequence (default: 07)")
+    parser.add_argument("--sequences", nargs="+", default=None, help="List of sequences (overrides --sequence)")
+    parser.add_argument("--data_root", default="data/kitti", help="Root directory of KITTI data")
     parser.add_argument("--visualize", action="store_true", help="Enable visualization")
-    
+
     args = parser.parse_args()
-    
+
     fault_model = args.fault_model
     sequences = args.sequences if args.sequences else [args.sequence]
     visualize = args.visualize
-    
-    # Initialize stats logger
+    data_root = args.data_root
+
     logger = FaultStatsLogger("results")
-    
-    # Print startup info
+
     print(f"\n{'='*120}")
-    print(f"  LIDAR FAULT LOCALIZATION RUNNER")
+    print("  LIDAR FAULT LOCALIZATION RUNNER")
     print(f"  Fault Model: {fault_model.upper()}")
     print(f"  Sequences: {', '.join(sequences)}")
     print(f"  Stats will be saved to: {logger.get_stats_file()}")
     print(f"{'='*120}\n")
-    
-    # Calculate total configs for overall progress
+
     if fault_model == "fog":
-        configs_per_seq = len(list(range(30, 251, 100)))
-    elif fault_model == "rain":
-        configs_per_seq = len(list(range(10, 101, 10)))
+        configs = list(range(40, 251, 100))
     else:
-        configs_per_seq = 0
-    
-    total_configs = len(sequences) * configs_per_seq
-    
-    # Overall progress bar
+        configs = list(range(10, 101, 10))
+
+    total_configs = len(sequences) * len(configs)
+
     overall_pbar = tqdm(total=total_configs, desc="Overall Progress", position=0, leave=True, ncols=120, bar_format='{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}]')
-    
-    # Statistics tracking
+
     stats = {"success": 0, "failed": 0, "errors": []}
-    
-    # Main sequence loop
+
     for seq_idx, sequence in enumerate(sequences, 1):
         print(f"\n{'='*120}")
-        print(f"{'='*120}")
         print(f"  SEQUENCE {sequence}  ({seq_idx}/{len(sequences)})")
-        print(f"{'='*120}")
         print(f"{'='*120}\n")
-        
-        if fault_model == "fog":
-            visibility_levels = list(range(10, 251, 50))
-            seq_pbar = tqdm(visibility_levels, desc=f"Seq {sequence} FOG Configs", position=1, leave=False, ncols=120, bar_format='{l_bar}{bar}| {n_fmt}/{total_fmt} [{postfix}]')
-            
-            for idx, visibility in enumerate(seq_pbar, 1):
-                print(f"  → Running FOG config {idx}/{len(visibility_levels)}: visibility={visibility}")
-                success, msg, run_stats = run_lfl_model(sequence, visualize, fault_model, visibility, 0.0, seq_pbar)
-                
-                if success:
-                    print(f"    ✓ COMPLETED: {msg}")
-                    # Log stats to CSV
-                    if run_stats:
-                        logger.log_stats(
-                            sequence=sequence,
-                            fault_model=fault_model,
-                            visibility=visibility,
-                            rain_rate=0,
-                            stats=run_stats
-                        )
-                    stats["success"] += 1
-                else:
-                    print(f"    ✗ FAILED: {msg}")
-                    stats["failed"] += 1
-                    stats["errors"].append(f"Seq {sequence} vis={visibility}: {msg}")
-                
-                seq_pbar.update(1)
-                overall_pbar.update(1)
-            seq_pbar.close()
-                
-        elif fault_model == "rain":
-            rain_rates = list(range(10, 101, 10))
-            seq_pbar = tqdm(rain_rates, desc=f"Seq {sequence} RAIN Configs", position=1, leave=False, ncols=120, bar_format='{l_bar}{bar}| {n_fmt}/{total_fmt} [{postfix}]')
-            
-            for idx, rain_rate in enumerate(seq_pbar, 1):
-                print(f"  → Running RAIN config {idx}/{len(rain_rates)}: rain_rate={rain_rate}")
-                success, msg, run_stats = run_lfl_model(sequence, visualize, fault_model, 0.0, rain_rate, seq_pbar)
-                
-                if success:
-                    print(f"    ✓ COMPLETED: {msg}")
-                    # Log stats to CSV
-                    if run_stats:
-                        logger.log_stats(
-                            sequence=sequence,
-                            fault_model=fault_model,
-                            visibility=0,
-                            rain_rate=rain_rate,
-                            stats=run_stats
-                        )
-                    stats["success"] += 1
-                else:
-                    print(f"    ✗ FAILED: {msg}")
-                    stats["failed"] += 1
-                    stats["errors"].append(f"Seq {sequence} rain={rain_rate}: {msg}")
-                
-                seq_pbar.update(1)
-                overall_pbar.update(1)
-            seq_pbar.close()
-        else: 
-            print("Please select a valid fault model: 'fog' or 'rain'.")
-    
+
+        seq_pbar = tqdm(configs, desc=f"Seq {sequence} {fault_model.upper()} Configs", position=1, leave=False, ncols=120, bar_format='{l_bar}{bar}| {n_fmt}/{total_fmt} [{postfix}]')
+
+        for idx, level in enumerate(seq_pbar, 1):
+            if fault_model == "fog":
+                visibility, rain_rate = level, None
+                print(f"  → Running FOG config {idx}/{len(configs)}: visibility={visibility}")
+            else:
+                visibility, rain_rate = None, level
+                print(f"  → Running RAIN config {idx}/{len(configs)}: rain_rate={rain_rate}")
+
+            success, msg, run_stats = run_lfl_model(
+                sequence=sequence,
+                visualize=visualize,
+                fault_model=fault_model,
+                visibility=visibility,
+                rain_rate=rain_rate,
+                data_root=data_root,
+                pbar=seq_pbar,
+            )
+
+            if success:
+                print(f"    ✓ COMPLETED")
+                if run_stats:
+                    logger.log_stats(
+                        sequence=sequence,
+                        fault_model=fault_model,
+                        visibility=visibility or 0,
+                        rain_rate=rain_rate or 0,
+                        stats=run_stats,
+                    )
+                stats["success"] += 1
+            else:
+                print(f"    ✗ FAILED: {msg}")
+                stats["failed"] += 1
+                label = f"vis={visibility}" if visibility is not None else f"rain={rain_rate}"
+                stats["errors"].append(f"Seq {sequence} {label}: {msg}")
+
+            seq_pbar.update(1)
+            overall_pbar.update(1)
+
+        seq_pbar.close()
+
     overall_pbar.close()
-    
-    # Print summary
+
     print(f"\n{'='*120}")
-    print(f"{'='*120}")
-    print(f"  SUMMARY")
-    print(f"{'='*120}")
+    print("  SUMMARY")
     print(f"  Total Configs: {total_configs}")
     print(f"  ✓ Successful: {stats['success']}")
     print(f"  ✗ Failed: {stats['failed']}")
-    
+
     if stats["errors"]:
         print(f"\n  Failed Configs:")
         for error in stats["errors"]:
             print(f"    • {error}")
-    
-    print(f"{'='*120}")
+
     print(f"{'='*120}\n")
 
 if __name__ == "__main__":
     main()
-
 

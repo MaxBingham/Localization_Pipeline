@@ -41,22 +41,30 @@ def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_r
     if visualize:
         cmd.append("--visualize")
 
-    if fault_model.lower() != "none":
-        cmd.append("--fault_model")
-        cmd.append(fault_model.lower())
-        cmd.append("--visibility")
-        cmd.append(str(visibility))
-        cmd.append("--rain_rate")
-        cmd.append(str(rain_rate))
+    fault_model = fault_model.lower()
+    if fault_model != "none":
+        cmd += ["--fault_model", fault_model]
+        if fault_model == "fog":
+            cmd += ["--visibility", str(visibility)]
+        elif fault_model == "rain":
+            cmd += ["--rain_rate", str(rain_rate)]
 
-    cmd.append(f"../../../{data_root}")
+    cmd.append(f"{Path(__file__).parent.parent.parent / data_root}")
 
     env = os.environ.copy()
     env['kiss_icp_out_dir'] = str(Path(__file__).parent.parent.parent / "results")
 
-    subprocess.run(cmd, check=True, cwd=Path("external/kiss-icp/config"), env=env)
+    # Silence verbose pipeline output to avoid filling parent buffers; keep stderr for debugging.
+    subprocess.run(
+        cmd,
+        check=True,
+        cwd=Path(__file__).parent.parent.parent / "external" / "kiss-icp" / "config",
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
 
-    # latest → echter Ordner
+    # latest → actual folder produced by kiss-icp
     results_root = Path(__file__).parent.parent.parent / "results"
     latest = results_root / "latest"
     return latest.resolve()
@@ -103,6 +111,11 @@ def run_evo(sequence, result_dir, visualize):
 
 
 def run_lfl(args):
+    """Run one experiment and return stats dict."""
+
+    from lfi.apply_fault_model import reset_fault_stats
+    reset_fault_stats()
+
     result_dir = run_kiss_icp(
         sequence=args.sequence,
         data_root=args.data_root,
@@ -117,3 +130,15 @@ def run_lfl(args):
         result_dir=result_dir,
         visualize=args.visualize,
     )
+
+    # Collect stats produced by fault model (written to temp JSON)
+    from lfi.apply_fault_model import load_fault_stats
+
+    stats = load_fault_stats()
+    return {
+        "sequence": args.sequence,
+        "fault_model": args.fault_model,
+        "visibility": args.visibility,
+        "rain_rate": args.rain_rate,
+        **stats,
+    }
