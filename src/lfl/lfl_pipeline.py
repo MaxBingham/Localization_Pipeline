@@ -1,7 +1,35 @@
 
-import subprocess
+import json
 import os
+import subprocess
+from importlib.util import find_spec
 from pathlib import Path
+
+
+def _should_force_agg() -> bool:
+    has_display = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    has_qt = any(
+        find_spec(pkg) is not None
+        for pkg in ("PyQt5", "PyQt6", "PySide2", "PySide6")
+    )
+    return not has_display or not has_qt
+
+
+def _configure_evo_backend(env: dict, out_dir: Path) -> dict:
+    if not _should_force_agg():
+        return env
+    env["MPLBACKEND"] = "Agg"
+    evo_home = out_dir / ".evo_home"
+    settings_path = evo_home / ".evo" / "settings.json"
+    settings_path.parent.mkdir(parents=True, exist_ok=True)
+    if not settings_path.exists():
+        from evo.tools.settings_template import DEFAULT_SETTINGS_DICT
+
+        settings = dict(DEFAULT_SETTINGS_DICT)
+        settings["plot_backend"] = "Agg"
+        settings_path.write_text(json.dumps(settings, indent=4, sort_keys=True))
+    env["HOME"] = str(evo_home)
+    return env
 
 def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_rate):
     cmd = [
@@ -13,22 +41,30 @@ def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_r
     if visualize:
         cmd.append("--visualize")
 
-    if fault_model.lower() != "none":
-        cmd.append("--fault_model")
-        cmd.append(fault_model.lower())
-        cmd.append("--visibility")
-        cmd.append(str(visibility))
-        cmd.append("--rain_rate")
-        cmd.append(str(rain_rate))
+    fault_model = fault_model.lower()
+    if fault_model != "none":
+        cmd += ["--fault_model", fault_model]
+        if fault_model == "fog":
+            cmd += ["--visibility", str(visibility)]
+        elif fault_model == "rain":
+            cmd += ["--rain_rate", str(rain_rate)]
 
-    cmd.append(f"../../../{data_root}")
+    cmd.append(f"{Path(__file__).parent.parent.parent / data_root}")
 
     env = os.environ.copy()
     env['kiss_icp_out_dir'] = str(Path(__file__).parent.parent.parent / "results")
 
-    subprocess.run(cmd, check=True, cwd=Path("external/kiss-icp/config"), env=env)
+    # Silence verbose pipeline output to avoid filling parent buffers; keep stderr for debugging.
+    subprocess.run(
+        cmd,
+        check=True,
+        cwd=Path(__file__).parent.parent.parent / "external" / "kiss-icp" / "config",
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
 
-    # latest → echter Ordner
+    # latest → actual folder produced by kiss-icp
     results_root = Path(__file__).parent.parent.parent / "results"
     latest = results_root / "latest"
     return latest.resolve()
@@ -66,18 +102,26 @@ def run_evo(sequence, result_dir, visualize):
             "--save_plot", str(out_dir / "rpe_xz.png"),
         ]
 
-    subprocess.run(ape_cmd, cwd=result_dir, check=True)
-    subprocess.run(rpe_cmd, cwd=result_dir, check=True)
+    env = _configure_evo_backend(os.environ.copy(), out_dir)
+
+    subprocess.run(ape_cmd, cwd=result_dir, check=True, env=env)
+    subprocess.run(rpe_cmd, cwd=result_dir, check=True, env=env)
 
 
 
 
 def run_lfl(args):
+    """Run one experiment and return stats dict."""
+
+    from lfi.apply_fault_model import reset_fault_stats
+    reset_fault_stats()
+
     result_dir = run_kiss_icp(
         sequence=args.sequence,
         data_root=args.data_root,
         visualize=args.visualize,
-        fault_model=args.fault_model,        visibility=args.visibility,
+        fault_model=args.fault_model,
+        visibility=args.visibility,
         rain_rate=args.rain_rate,
     )
 
@@ -87,3 +131,14 @@ def run_lfl(args):
         visualize=args.visualize,
     )
 
+    # Collect stats produced by fault model (written to temp JSON)
+    from lfi.apply_fault_model import load_fault_stats
+
+    stats = load_fault_stats()
+    return {
+        "sequence": args.sequence,
+        "fault_model": args.fault_model,
+        "visibility": args.visibility,
+        "rain_rate": args.rain_rate,
+        **stats,
+    }
