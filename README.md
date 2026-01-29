@@ -213,6 +213,43 @@ sudo dnf install cmake ninja-build     # Fedora
 pip install --upgrade cmake ninja
 ```
 
+### KISS-ICP C++ Abhängigkeiten fehlen
+KISS-ICP benötigt zusätzliche C++ Bibliotheken:
+```bash
+# Ubuntu/Debian
+sudo apt install libeigen3-dev libtbb-dev
+
+# Fedora
+sudo dnf install eigen3-devel tbb-devel
+
+# Arch Linux
+sudo pacman -S eigen tbb
+
+# openSUSE
+sudo zypper install libeigen3-devel tbb-devel
+
+# Hinweis: Sophus wird normalerweise automatisch heruntergeladen und kompiliert
+# Nach Installation: KISS-ICP neu installieren
+cd external/kiss-icp
+pip install -e python
+```
+
+### KISS-ICP Build schlägt weiterhin fehl
+Wenn die Installation weiterhin fehlschlägt:
+```bash
+# Build-Verzeichnis leeren und neu versuchen
+cd external/kiss-icp
+rm -rf build/
+pip install -e python --no-build-isolation
+
+# Oder: Systemweite Installation anstatt editable
+pip install kiss-icp
+
+# Build-Logs prüfen
+cd external/kiss-icp
+python -m pip install -e python -v 2>&1 | tee build.log
+```
+
 ### Virtuelle Umgebung nicht aktiviert
 ```bash
 # Nach Setup immer aktivieren

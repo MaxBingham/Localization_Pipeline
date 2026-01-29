@@ -34,18 +34,28 @@ install_system_deps() {
         ubuntu)
             sudo apt-get update
             sudo apt-get install -y python3-venv python3-pip python3-tk python3-dev build-essential cmake git ninja-build
+            # KISS-ICP specific dependencies
+            sudo apt-get install -y libeigen3-dev libtbb-dev
             ;;
         fedora)
             sudo dnf install -y python3 python3-pip python3-tkinter python3-devel cmake git ninja-build gcc gcc-c++
+            # KISS-ICP specific dependencies
+            sudo dnf install -y eigen3-devel tbb-devel
             ;;
         rhel)
             sudo yum install -y python3 python3-pip python3-tkinter python3-devel cmake git ninja-build gcc gcc-c++
+            # KISS-ICP specific dependencies (may need EPEL)
+            sudo yum install -y eigen3-devel tbb-devel || echo "Warning: Some KISS-ICP dependencies may not be available in base RHEL repos"
             ;;
         arch)
             sudo pacman -S --noconfirm python python-pip tk cmake git ninja base-devel
+            # KISS-ICP specific dependencies
+            sudo pacman -S --noconfirm eigen tbb
             ;;
         opensuse)
             sudo zypper install -y python3 python3-pip python3-tk cmake git ninja gcc gcc-c++
+            # KISS-ICP specific dependencies
+            sudo zypper install -y libeigen3-devel tbb-devel
             ;;
         *)
             echo "Warning: Could not detect package manager. Please ensure you have:"
