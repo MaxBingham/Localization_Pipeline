@@ -31,6 +31,26 @@ def _configure_evo_backend(env: dict, out_dir: Path) -> dict:
     env["HOME"] = str(evo_home)
     return env
 
+
+def _parse_evo_output(output: str) -> dict:
+    """Parse EVO stdout for metrics."""
+    metrics = {}
+    for line in output.split('\n'):
+        line = line.strip()
+        if not line:
+            continue
+
+        # EVO outputs lines like: "      rmse      0.824036"
+        parts = line.split()
+        if len(parts) >= 2:
+            metric_name = parts[0].lower()
+            try:
+                value = float(parts[-1])
+                metrics[metric_name] = value
+            except ValueError:
+                continue
+    return metrics
+
 def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_rate):
     cmd = [
         "kiss_icp_pipeline",
@@ -104,8 +124,15 @@ def run_evo(sequence, result_dir, visualize):
 
     env = _configure_evo_backend(os.environ.copy(), out_dir)
 
-    subprocess.run(ape_cmd, cwd=result_dir, check=True, env=env)
-    subprocess.run(rpe_cmd, cwd=result_dir, check=True, env=env)
+    # Run APE
+    ape_result = subprocess.run(ape_cmd, cwd=result_dir, check=True, env=env, capture_output=True, text=True)
+    rpe_result = subprocess.run(rpe_cmd, cwd=result_dir, check=True, env=env, capture_output=True, text=True)
+
+    # Parse metrics from stdout
+    ape_metrics = _parse_evo_output(ape_result.stdout)
+    rpe_metrics = _parse_evo_output(rpe_result.stdout)
+
+    return {"ape": ape_metrics, "rpe": rpe_metrics}
 
 
 
@@ -125,7 +152,7 @@ def run_lfl(args):
         rain_rate=args.rain_rate,
     )
 
-    run_evo(
+    evo_metrics = run_evo(
         sequence=args.sequence,
         result_dir=result_dir,
         visualize=args.visualize,
@@ -141,4 +168,5 @@ def run_lfl(args):
         "visibility": args.visibility,
         "rain_rate": args.rain_rate,
         **stats,
-    }
+        **evo_metrics,
+    }, result_dir
