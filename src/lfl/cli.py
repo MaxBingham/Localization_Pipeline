@@ -52,14 +52,14 @@ def main():
 
     args = parser.parse_args()
 
+    # Validate required parameters
     if args.fault_model == "fog" and args.visibility is None:
         parser.error("--visibility must be set when fault_model=fog")
-
     if args.fault_model == "rain" and args.rain_rate is None:
         parser.error("--rain_rate must be set when fault_model=rain")
 
-    stats = run_lfl(args)
-    print(json.dumps(stats), file=sys.stderr)
+    stats, result_dir = run_lfl(args)
+    print(json.dumps({"stats": stats, "result_dir": str(result_dir)}), file=sys.stderr)
 
 if __name__ == "__main__":
     main()
