@@ -41,6 +41,15 @@ class FogSimulator:
         }
 
     def apply_noise_fog(self, points: np.ndarray) -> np.ndarray:
+        # Reset stats for this frame
+        self.stats = {
+            "total": 0,
+            "modified": 0,
+            "deleted": 0,
+            "backscattered": 0,
+            "error_added": 0,
+        }
+
         # Normalize input to numpy array early to avoid len() on scalars
         if points is None:
             return points
@@ -82,15 +91,15 @@ class FogSimulator:
         if n_back > 0:
             # Teufel: new distance drawn from exponential pdf, then shifted by d_min
             x = self.rng.exponential(scale=self.lambda_, size=n_back)
-            d_new = self.d_min + x
+            dist_back = dist[backscatter_mask]
+            d_new = np.minimum(self.d_min + x, dist_back)
 
             # Place false returns along same beam direction
             points[backscatter_mask] = dirs[backscatter_mask] * d_new[:, None]
             self.stats["backscattered"] += n_back
 
-        # --- 3) Add ranging error (radial-only) to remaining SURFACE returns
-        # Surface returns are those neither deleted nor replaced by backscatter
-        surface_mask = ~delete_mask & ~backscatter_mask
+        # --- 3) Add ranging error (radial-only) to remaining SURFACE returns (unmodified points)
+        surface_mask = ~modify_mask
         n_surface = int(np.sum(surface_mask))
 
         if n_surface > 0:

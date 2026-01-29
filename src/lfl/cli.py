@@ -1,4 +1,6 @@
 import argparse
+import json
+import sys
 from lfl.lfl_pipeline import run_lfl
 
 class CustomHelpFormatter(argparse.HelpFormatter):
@@ -22,7 +24,7 @@ def main():
     parser.add_argument(
         "--data_root",
         default="data/kitti",
-        help="Root directory of KITTI data (Standard: data/kitti)"
+        help="Root directory of KITTI data (default: data/kitti)"
     )
     parser.add_argument(
         "--visualize",
@@ -31,25 +33,33 @@ def main():
     )
     parser.add_argument(
         "--fault_model",
-        default="None",
-        help="[Optional] Fault model to apply (e.g., dirt, fog, rain)"
+        choices=["fog", "rain", "none"],
+        default="none",
+        help="Fault model to apply"
     )
     parser.add_argument(
         "--visibility",
         type=float,
-        default=0.1,
-        help="[Optional] Visibility parameter for fog (default: 0.1)"
+        default=None,
+        help="Visibility in meters (required for fog)"
     )
     parser.add_argument(
         "--rain_rate",
         type=float,
-        default=10.0,
-        help="[Optional] Rain rate parameter for rain (default: 10.0)"
+        default=None,
+        help="Rain rate in mm/h (required for rain)"
     )
 
     args = parser.parse_args()
-    run_lfl(args)
+
+    if args.fault_model == "fog" and args.visibility is None:
+        parser.error("--visibility must be set when fault_model=fog")
+
+    if args.fault_model == "rain" and args.rain_rate is None:
+        parser.error("--rain_rate must be set when fault_model=rain")
+
+    stats = run_lfl(args)
+    print(json.dumps(stats), file=sys.stderr)
 
 if __name__ == "__main__":
     main()
-
