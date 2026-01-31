@@ -202,16 +202,16 @@ class FogSimulator:
             total = stats["total"]
             if total > 0:
                 results.append({
-                    "bin_idx": bin_idx,
-                    "distance_min": self.distance_bins[bin_idx],
-                    "distance_max": self.distance_bins[bin_idx + 1],
-                    "distance_center": (self.distance_bins[bin_idx] + self.distance_bins[bin_idx + 1]) / 2,
-                    "total": total,
-                    "modified": stats["modified"],
-                    "deleted": stats["deleted"],
-                    "backscattered": stats["backscattered"],
-                    "modified_percent": 100.0 * stats["modified"] / total,
-                    "deleted_percent": 100.0 * stats["deleted"] / total,
-                    "backscattered_percent": 100.0 * stats["backscattered"] / total,
+                    "bin_idx": int(bin_idx),
+                    "distance_min": float(self.distance_bins[bin_idx]),
+                    "distance_max": float(self.distance_bins[bin_idx + 1]),
+                    "distance_center": float((self.distance_bins[bin_idx] + self.distance_bins[bin_idx + 1]) / 2),
+                    "total": int(total),
+                    "modified": int(stats["modified"]),
+                    "deleted": int(stats["deleted"]),
+                    "backscattered": int(stats["backscattered"]),
+                    "modified_percent": float(100.0 * stats["modified"] / total),
+                    "deleted_percent": float(100.0 * stats["deleted"] / total),
+                    "backscattered_percent": float(100.0 * stats["backscattered"] / total),
                 })
         return results

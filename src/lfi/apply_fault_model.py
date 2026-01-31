@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import sys
 import numpy as np
 import json
 from lfi.fault_models.dirt import apply_dirt
@@ -22,6 +23,7 @@ _FAULT_STATS = {
 }
 
 _STATS_FILE = Path(os.environ.get("LFI_STATS_FILE", "/tmp/lfi_stats.json"))
+_DISTANCE_STATS_FILE = Path(os.environ.get("LFI_DISTANCE_STATS_FILE", "/tmp/lfi_distance_stats.json"))
 
 
 def apply_fault_model(
@@ -125,6 +127,8 @@ def reset_fault_stats() -> None:
     })
     if _STATS_FILE.exists():
         _STATS_FILE.unlink()
+    if _DISTANCE_STATS_FILE.exists():
+        _DISTANCE_STATS_FILE.unlink()
 
 
 def save_fault_stats() -> None:
@@ -148,3 +152,21 @@ def get_fog_simulator(visibility: float, fog_metric: str = "distance"):
     """
     cache_key = (visibility, fog_metric)
     return _SIM_CACHE["fog"].get(cache_key)
+
+
+def save_distance_stats(visibility: float, fog_metric: str = "distance") -> None:
+    """Save distance statistics from fog simulator to file."""
+    sim = get_fog_simulator(visibility, fog_metric)
+    if sim is not None:
+        distance_stats = sim.get_distance_statistics()
+        _DISTANCE_STATS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(_DISTANCE_STATS_FILE, "w") as f:
+            json.dump(distance_stats, f, indent=2)
+
+
+def load_distance_stats() -> list:
+    """Load distance statistics from file."""
+    if _DISTANCE_STATS_FILE.exists():
+        with open(_DISTANCE_STATS_FILE, "r") as f:
+            return json.load(f)
+    return []
