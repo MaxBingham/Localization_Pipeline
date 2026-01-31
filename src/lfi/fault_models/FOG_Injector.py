@@ -10,13 +10,19 @@ class FogSimulator:
     Intensity is treated as latent and absorbed into deletion/backscatter/noise mechanisms.
     """
 
-    def __init__(self, V, a=-0.7, b=-0.024, epsilon=None, lambda_=None, d_min=0.63, seed=None):
+    def __init__(self, V, a=-0.63, b=-0.020, epsilon=None, lambda_=None, d_min=0.63, seed=None):
         self.V = float(V)  # visibility [m]
         self.gamma = -np.log(0.05) / self.V  # extinction coefficient proxy (if needed later)
 
-        # Teufel et al. (chamfer-fit) parameterizations (overrideable)
-        self.epsilon = 0.23 * np.exp(-0.0082 * self.V) if epsilon is None else float(epsilon)
-        self.lambda_ = (-0.00600 * self.V + 2.31) if lambda_ is None else float(lambda_)
+        # Teufel et al. distance-metric optimization (better fit to real fog data)
+        # Paper: ε = 0.32 · e^(-0.0220·V), λ = -0.00846·V + 2.29, (a,b) = (-0.63, -0.020)
+        self.epsilon = 0.32 * np.exp(-0.0220 * self.V) if epsilon is None else float(epsilon)
+        self.lambda_ = (-0.00846 * self.V + 2.29) if lambda_ is None else float(lambda_)
+
+        # Chamfer-metric optimization (commented out - less accurate per paper)
+        # self.epsilon = 0.23 * np.exp(-0.0082 * self.V) if epsilon is None else float(epsilon)
+        # self.lambda_ = (-0.00600 * self.V + 2.31) if lambda_ is None else float(lambda_)
+        # a=-0.70, b=-0.024
 
         self.a = float(a)
         self.b = float(b)
@@ -72,6 +78,8 @@ class FogSimulator:
         dirs = points / dist_safe[:, None]  # unit beam directions
 
         # --- 1) Choose points to modify (distance-dependent)
+        # Paper: p_modify(d) = 1 - exp(-d·ε)
+        # This is the probability that a point at distance d interacts with fog
         p_modify = 1.0 - np.exp(-dist * self.epsilon)
         # numeric safety
         p_modify = np.clip(p_modify, 0.0, 1.0)
@@ -80,7 +88,15 @@ class FogSimulator:
         self.stats["modified"] += int(np.sum(modify_mask))
 
         # --- 2) If modified: delete with p_delete(V), else backscatter (false return)
-        p_delete = 1.0 + self.a * np.exp(self.b * self.V)
+        # Paper: p_delete = a · e^(b·V) + 1
+        # Joint probability: P(deleted) = P(modified) · P(deleted | modified)
+        #                    P(backscattered) = P(modified) · P(backscattered | modified)
+        #                    where P(backscattered | modified) = 1 - P(deleted | modified)
+        # With a=-0.63, b=-0.020 (distance metric):
+        #   - At V=30m:  p_delete ≈ 0.45 (45% of modified points deleted, 55% backscattered)
+        #   - At V=130m: p_delete ≈ 0.92 (92% of modified points deleted, 8% backscattered)
+        # Lower visibility → more backscattering (correct: dense fog creates more false returns)
+        p_delete = self.a * np.exp(self.b * self.V) + 1.0
         p_delete = float(np.clip(p_delete, 0.0, 1.0))
 
         delete_mask = modify_mask & (self.rng.random(N) < p_delete)
