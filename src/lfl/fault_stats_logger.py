@@ -82,13 +82,13 @@ class FaultStatsLogger:
         row = self._get_base_row(sequence, fault_model, visibility, rain_rate)
         row.update({
             "total_frames": stats.get("total_frames", 0),
-            "total_points": stats.get("total", 0),
-            "deleted_points": stats.get("deleted", 0),
-            "deleted_percent": f"{100 * stats.get('deleted', 0) / total_points:.2f}",
-            "backscattered_points": stats.get("backscattered", 0),
-            "backscattered_percent": f"{100 * stats.get('backscattered', 0) / total_points:.2f}",
-            "modified_points": stats.get("modified", 0),
-            "modified_percent": f"{100 * stats.get('modified', 0) / total_points:.2f}",
+            "total_points": stats.get("total_points", 0),
+            "deleted_points": stats.get("total_deleted", 0),
+            "deleted_percent": f"{100 * stats.get('total_deleted', 0) / total_points:.2f}",
+            "backscattered_points": stats.get("total_backscattered", 0),
+            "backscattered_percent": f"{100 * stats.get('total_backscattered', 0) / total_points:.2f}",
+            "modified_points": stats.get("total_modified", 0),
+            "modified_percent": f"{100 * stats.get('total_modified', 0) / total_points:.2f}",
         })
 
         with open(self.pc_file, "a", newline="") as f:
