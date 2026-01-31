@@ -50,17 +50,17 @@ def run_lfl_model(
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
 
         if result.returncode != 0:
-            return False, result.stderr.strip() or "FAILED", None
+            return False, result.stderr.strip() or "FAILED", None, None
 
         stats = json.loads(result.stderr)
         # Print the captured stdout to show progress and metrics
         print(result.stdout)
-        return True, "ok", stats
+        return True, "ok", stats["stats"], stats["result_dir"]
 
     except subprocess.TimeoutExpired:
-        return False, "TIMEOUT (600s)", None
+        return False, "TIMEOUT (600s)", None, None
     except Exception as e:
-        return False, f"ERROR: {str(e)[:120]}", None
+        return False, f"ERROR: {str(e)[:120]}", None, None
     
     
 
@@ -71,6 +71,8 @@ def main():
     parser.add_argument("--sequences", nargs="+", default=None, help="List of sequences (overrides --sequence)")
     parser.add_argument("--data_root", default="data/kitti", help="Root directory of KITTI data")
     parser.add_argument("--visualize", action="store_true", help="Enable visualization")
+    parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 20], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
+    parser.add_argument("--rain_range", nargs=3, type=int, default=[10, 101, 10], metavar=('START', 'END', 'STEP'), help="Rain rate range: start end step (default: 10 101 10)")
 
     args = parser.parse_args()
 
@@ -85,13 +87,14 @@ def main():
     print("  LIDAR FAULT LOCALIZATION RUNNER")
     print(f"  Fault Model: {fault_model.upper()}")
     print(f"  Sequences: {', '.join(sequences)}")
-    print(f"  Stats will be saved to: {logger.get_stats_file()}")
+    print(f"  Point Cloud Metrics: {logger.get_point_cloud_file()}")
+    print(f"  Localization Metrics: {logger.get_localization_file()}")
     print(f"{'='*120}\n")
 
     if fault_model == "fog":
-        configs = list(range(40, 251, 100))
+        configs = list(range(args.fog_range[0], args.fog_range[1], args.fog_range[2]))
     else:
-        configs = list(range(10, 101, 10))
+        configs = list(range(args.rain_range[0], args.rain_range[1], args.rain_range[2]))
 
     total_configs = len(sequences) * len(configs)
 
@@ -114,7 +117,7 @@ def main():
                 visibility, rain_rate = None, level
                 print(f"  → Running RAIN config {idx}/{len(configs)}: rain_rate={rain_rate}")
 
-            success, msg, run_stats = run_lfl_model(
+            success, msg, run_stats, result_dir = run_lfl_model(
                 sequence=sequence,
                 visualize=visualize,
                 fault_model=fault_model,
@@ -127,12 +130,23 @@ def main():
             if success:
                 print(f"    ✓ COMPLETED")
                 if run_stats:
-                    logger.log_stats(
+                    # Separate point cloud stats from localization metrics
+                    pc_stats = {k: v for k, v in run_stats.items() if k not in ["ape", "rpe"]}
+                    evo_metrics = {k: v for k, v in run_stats.items() if k in ["ape", "rpe"]}
+                    
+                    logger.log_point_cloud_stats(
                         sequence=sequence,
                         fault_model=fault_model,
                         visibility=visibility or 0,
                         rain_rate=rain_rate or 0,
-                        stats=run_stats,
+                        stats=pc_stats,
+                    )
+                    logger.log_localization_stats(
+                        sequence=sequence,
+                        fault_model=fault_model,
+                        visibility=visibility or 0,
+                        rain_rate=rain_rate or 0,
+                        evo_metrics=evo_metrics,
                     )
                 stats["success"] += 1
             else:

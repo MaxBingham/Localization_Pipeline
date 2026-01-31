@@ -2,16 +2,20 @@
 import csv
 from pathlib import Path
 from datetime import datetime
+import json
+import subprocess
+import numpy as np
 
 class FaultStatsLogger:
-    """Append-only CSV logger for fault injection stats."""
+    """Logger for fault injection stats with separate CSVs for point cloud and localization metrics."""
 
     def __init__(self, results_dir: str = "results"):
         self.results_dir = Path(results_dir)
         self.results_dir.mkdir(exist_ok=True)
-        self.file = self.results_dir / "fault_injection_stats.csv"
 
-        self.fields = [
+        # Point cloud metrics CSV
+        self.pc_file = self.results_dir / "point_cloud_metrics.csv"
+        self.pc_fields = [
             "timestamp",
             "sequence",
             "fault_model",
@@ -27,11 +31,44 @@ class FaultStatsLogger:
             "modified_percent",
         ]
 
-        if not self.file.exists():
-            with open(self.file, "w", newline="") as f:
-                csv.DictWriter(f, fieldnames=self.fields).writeheader()
+        # Localization metrics CSV
+        self.loc_file = self.results_dir / "localization_metrics.csv"
+        self.loc_fields = [
+            "timestamp",
+            "sequence",
+            "fault_model",
+            "visibility",
+            "rain_rate",
+            "ape_rmse",
+            "ape_mean",
+            "ape_median",
+            "ape_std",
+            "rpe_rmse",
+            "rpe_mean",
+            "rpe_median",
+            "rpe_std",
+        ]
 
-    def log_stats(
+        # Initialize CSVs if they don't exist
+        if not self.pc_file.exists():
+            with open(self.pc_file, "w", newline="") as f:
+                csv.DictWriter(f, fieldnames=self.pc_fields).writeheader()
+
+        if not self.loc_file.exists():
+            with open(self.loc_file, "w", newline="") as f:
+                csv.DictWriter(f, fieldnames=self.loc_fields).writeheader()
+
+    def _get_base_row(self, sequence: str, fault_model: str, visibility: float, rain_rate: float) -> dict:
+        """Get common fields for both CSV types."""
+        return {
+            "timestamp": datetime.now().isoformat(),
+            "sequence": sequence,
+            "fault_model": fault_model,
+            "visibility": visibility or 0,
+            "rain_rate": rain_rate or 0,
+        }
+
+    def log_point_cloud_stats(
         self,
         sequence: str,
         fault_model: str,
@@ -39,27 +76,57 @@ class FaultStatsLogger:
         rain_rate: float,
         stats: dict,
     ):
-        """Write one stats row; percentages are derived for convenience."""
+        """Write point cloud stats row."""
         total_points = max(stats.get("total_points", 0), 1)  # avoid div/0
 
-        row = {
-            "timestamp": datetime.now().isoformat(),
-            "sequence": sequence,
-            "fault_model": fault_model,
-            "visibility": visibility if visibility else 0,
-            "rain_rate": rain_rate if rain_rate else 0,
+        row = self._get_base_row(sequence, fault_model, visibility, rain_rate)
+        row.update({
             "total_frames": stats.get("total_frames", 0),
-            "total_points": stats.get("total_points", 0),
-            "deleted_points": stats.get("total_deleted", 0),
-            "deleted_percent": f"{100 * stats.get('total_deleted', 0) / total_points:.2f}",
-            "backscattered_points": stats.get("total_backscattered", 0),
-            "backscattered_percent": f"{100 * stats.get('total_backscattered', 0) / total_points:.2f}",
-            "modified_points": stats.get("total_modified", 0),
-            "modified_percent": f"{100 * stats.get('total_modified', 0) / total_points:.2f}",
-        }
+            "total_points": stats.get("total", 0),
+            "deleted_points": stats.get("deleted", 0),
+            "deleted_percent": f"{100 * stats.get('deleted', 0) / total_points:.2f}",
+            "backscattered_points": stats.get("backscattered", 0),
+            "backscattered_percent": f"{100 * stats.get('backscattered', 0) / total_points:.2f}",
+            "modified_points": stats.get("modified", 0),
+            "modified_percent": f"{100 * stats.get('modified', 0) / total_points:.2f}",
+        })
 
-        with open(self.file, "a", newline="") as f:
-            csv.DictWriter(f, fieldnames=self.fields).writerow(row)
+        with open(self.pc_file, "a", newline="") as f:
+            csv.DictWriter(f, fieldnames=self.pc_fields).writerow(row)
 
-    def get_stats_file(self) -> Path:
-        return self.file
+    def log_localization_stats(
+        self,
+        sequence: str,
+        fault_model: str,
+        visibility: float,
+        rain_rate: float,
+        evo_metrics: dict,
+    ):
+        """Log localization metrics from EVO results."""
+        try:
+            ape_stats = evo_metrics.get("ape", {})
+            rpe_stats = evo_metrics.get("rpe", {})
+
+            row = self._get_base_row(sequence, fault_model, visibility, rain_rate)
+            row.update({
+                "ape_rmse": ape_stats.get("rmse", 0),
+                "ape_mean": ape_stats.get("mean", 0),
+                "ape_median": ape_stats.get("median", 0),
+                "ape_std": ape_stats.get("std", 0),
+                "rpe_rmse": rpe_stats.get("rmse", 0),
+                "rpe_mean": rpe_stats.get("mean", 0),
+                "rpe_median": rpe_stats.get("median", 0),
+                "rpe_std": rpe_stats.get("std", 0),
+            })
+
+            with open(self.loc_file, "a", newline="") as f:
+                csv.DictWriter(f, fieldnames=self.loc_fields).writerow(row)
+
+        except Exception as e:
+            print(f"Warning: Could not log localization metrics: {e}")
+
+    def get_point_cloud_file(self) -> Path:
+        return self.pc_file
+
+    def get_localization_file(self) -> Path:
+        return self.loc_file
