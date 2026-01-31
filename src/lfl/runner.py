@@ -17,6 +17,7 @@ def run_lfl_model(
     visibility: float | None,
     rain_rate: float | None,
     data_root: str,
+    fog_metric: str = "distance",
     pbar=None,
 ):
     """Run one LFL experiment and return (ok, message, stats_dict)."""
@@ -38,6 +39,7 @@ def run_lfl_model(
 
     if fault_model == "fog" and visibility is not None:
         cmd += ["--visibility", str(visibility)]
+        cmd += ["--fog_metric", fog_metric]
     if fault_model == "rain" and rain_rate is not None:
         cmd += ["--rain_rate", str(rain_rate)]
 
@@ -73,6 +75,7 @@ def main():
     parser.add_argument("--visualize", action="store_true", help="Enable visualization")
     parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 100], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
     parser.add_argument("--rain_range", nargs=3, type=int, default=[10, 101, 10], metavar=('START', 'END', 'STEP'), help="Rain rate range: start end step (default: 10 101 10)")
+    parser.add_argument("--fog_metric", type=str, choices=["distance", "chamfer"], default="distance", help="Fog parameterization metric (default: distance)")
 
     args = parser.parse_args()
 
@@ -80,6 +83,7 @@ def main():
     sequences = args.sequences if args.sequences else [args.sequence]
     visualize = args.visualize
     data_root = args.data_root
+    fog_metric = args.fog_metric
 
     logger = FaultStatsLogger("results")
 
@@ -124,6 +128,7 @@ def main():
                 visibility=visibility,
                 rain_rate=rain_rate,
                 data_root=data_root,
+                fog_metric=fog_metric,
                 pbar=seq_pbar,
             )
 
