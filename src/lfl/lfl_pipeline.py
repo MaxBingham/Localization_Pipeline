@@ -51,7 +51,7 @@ def _parse_evo_output(output: str) -> dict:
                 continue
     return metrics
 
-def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_rate):
+def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_rate, fog_metric="distance"):
     cmd = [
         "kiss_icp_pipeline",
         "--dataloader", "kitti",
@@ -66,6 +66,7 @@ def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_r
         cmd += ["--fault_model", fault_model]
         if fault_model == "fog":
             cmd += ["--visibility", str(visibility)]
+            cmd += ["--fog_metric", fog_metric]
         elif fault_model == "rain":
             cmd += ["--rain_rate", str(rain_rate)]
 
@@ -150,6 +151,7 @@ def run_lfl(args):
         fault_model=args.fault_model,
         visibility=args.visibility,
         rain_rate=args.rain_rate,
+        fog_metric=getattr(args, 'fog_metric', 'distance'),
     )
 
     evo_metrics = run_evo(

@@ -10,22 +10,28 @@ class FogSimulator:
     Intensity is treated as latent and absorbed into deletion/backscatter/noise mechanisms.
     """
 
-    def __init__(self, V, a=-0.63, b=-0.020, epsilon=None, lambda_=None, d_min=0.63, seed=None):
+    def __init__(self, V, metric="distance", epsilon=None, lambda_=None, a=None, b=None, d_min=0.63, seed=None):
         self.V = float(V)  # visibility [m]
         self.gamma = -np.log(0.05) / self.V  # extinction coefficient proxy (if needed later)
+        self.metric = metric.lower()
 
-        # Teufel et al. distance-metric optimization (better fit to real fog data)
-        # Paper: ε = 0.32 · e^(-0.0220·V), λ = -0.00846·V + 2.29, (a,b) = (-0.63, -0.020)
-        self.epsilon = 0.32 * np.exp(-0.0220 * self.V) if epsilon is None else float(epsilon)
-        self.lambda_ = (-0.00846 * self.V + 2.29) if lambda_ is None else float(lambda_)
-
-        # Chamfer-metric optimization (commented out - less accurate per paper)
-        # self.epsilon = 0.23 * np.exp(-0.0082 * self.V) if epsilon is None else float(epsilon)
-        # self.lambda_ = (-0.00600 * self.V + 2.31) if lambda_ is None else float(lambda_)
-        # a=-0.70, b=-0.024
-
-        self.a = float(a)
-        self.b = float(b)
+        # Teufel et al. parameterizations from paper Section VI-A3
+        if self.metric == "distance":
+            # Distance-metric optimization (better fit to real fog data per paper)
+            # Paper: ε = 0.32 · e^(-0.0220·V), λ = -0.00846·V + 2.29, (a,b) = (-0.63, -0.020)
+            self.epsilon = 0.32 * np.exp(-0.0220 * self.V) if epsilon is None else float(epsilon)
+            self.lambda_ = (-0.00846 * self.V + 2.29) if lambda_ is None else float(lambda_)
+            self.a = -0.63 if a is None else float(a)
+            self.b = -0.020 if b is None else float(b)
+        elif self.metric == "chamfer":
+            # Chamfer-metric optimization
+            # Paper: ε = 0.23 · e^(-0.0082·V), λ = -0.00600·V + 2.31, (a,b) = (-0.70, -0.024)
+            self.epsilon = 0.23 * np.exp(-0.0082 * self.V) if epsilon is None else float(epsilon)
+            self.lambda_ = (-0.00600 * self.V + 2.31) if lambda_ is None else float(lambda_)
+            self.a = -0.70 if a is None else float(a)
+            self.b = -0.024 if b is None else float(b)
+        else:
+            raise ValueError(f"Unknown metric '{metric}'. Choose 'distance' or 'chamfer'.")
 
         # Small range-noise proxy (radial-only); keep conservative
         #####HOW DID WE CHOOSE THIS######
