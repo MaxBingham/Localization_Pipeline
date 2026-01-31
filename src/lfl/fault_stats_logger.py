@@ -26,9 +26,11 @@ class FaultStatsLogger:
         if run_name:
             self.pc_file = self.results_dir / f"point_cloud_metrics_{run_name}.csv"
             self.loc_file = self.results_dir / f"localization_metrics_{run_name}.csv"
+            self.dist_file = self.results_dir / f"distance_metrics_{run_name}.csv"
         else:
             self.pc_file = self.results_dir / "point_cloud_metrics.csv"
             self.loc_file = self.results_dir / "localization_metrics.csv"
+            self.dist_file = self.results_dir / "distance_metrics.csv"
 
         self.pc_fields = [
             "timestamp",
@@ -62,6 +64,25 @@ class FaultStatsLogger:
             "rpe_median",
             "rpe_std",
         ]
+        
+        # Distance-binned metrics CSV
+        self.dist_fields = [
+            "timestamp",
+            "sequence",
+            "fault_model",
+            "visibility",
+            "rain_rate",
+            "distance_min",
+            "distance_max",
+            "distance_center",
+            "total_points",
+            "modified_points",
+            "modified_percent",
+            "deleted_points",
+            "deleted_percent",
+            "backscattered_points",
+            "backscattered_percent",
+        ]
 
         # Initialize CSVs if they don't exist
         if not self.pc_file.exists():
@@ -71,6 +92,10 @@ class FaultStatsLogger:
         if not self.loc_file.exists():
             with open(self.loc_file, "w", newline="") as f:
                 csv.DictWriter(f, fieldnames=self.loc_fields).writeheader()
+        
+        if not self.dist_file.exists():
+            with open(self.dist_file, "w", newline="") as f:
+                csv.DictWriter(f, fieldnames=self.dist_fields).writeheader()
 
     def _get_base_row(self, sequence: str, fault_model: str, visibility: float, rain_rate: float) -> dict:
         """Get common fields for both CSV types."""
@@ -138,9 +163,49 @@ class FaultStatsLogger:
 
         except Exception as e:
             print(f"Warning: Could not log localization metrics: {e}")
+    
+    def log_distance_stats(
+        self,
+        sequence: str,
+        fault_model: str,
+        visibility: float,
+        rain_rate: float,
+        distance_stats: list,
+    ):
+        """Log distance-binned statistics.
+        
+        Args:
+            distance_stats: List of dicts with keys: distance_min, distance_max, distance_center,
+                           total, modified, deleted, backscattered, *_percent
+        """
+        if not distance_stats:
+            return
+        
+        base_row = self._get_base_row(sequence, fault_model, visibility, rain_rate)
+        
+        for stat in distance_stats:
+            row = base_row.copy()
+            row.update({
+                "distance_min": stat["distance_min"],
+                "distance_max": stat["distance_max"],
+                "distance_center": stat["distance_center"],
+                "total_points": stat["total"],
+                "modified_points": stat["modified"],
+                "modified_percent": f"{stat['modified_percent']:.2f}",
+                "deleted_points": stat["deleted"],
+                "deleted_percent": f"{stat['deleted_percent']:.2f}",
+                "backscattered_points": stat["backscattered"],
+                "backscattered_percent": f"{stat['backscattered_percent']:.2f}",
+            })
+            
+            with open(self.dist_file, "a", newline="") as f:
+                csv.DictWriter(f, fieldnames=self.dist_fields).writerow(row)
 
     def get_point_cloud_file(self) -> Path:
         return self.pc_file
 
     def get_localization_file(self) -> Path:
         return self.loc_file
+    
+    def get_distance_file(self) -> Path:
+        return self.dist_file

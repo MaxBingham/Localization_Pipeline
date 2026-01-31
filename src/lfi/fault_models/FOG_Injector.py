@@ -45,6 +45,9 @@ class FogSimulator:
         # RNG (optional for reproducibility)
         self.rng = np.random.default_rng(seed)
 
+        # Distance bins for detailed analysis (0-10m, 10-20m, ..., 90-100m)
+        self.distance_bins = np.arange(0, 101, 10)  # [0, 10, 20, ..., 100]
+        
         self.stats = {
             "total": 0,
             "modified": 0,
@@ -52,6 +55,9 @@ class FogSimulator:
             "backscattered": 0,
             "error_added": 0,
         }
+        
+        # Distance-binned statistics: dict[bin_idx] -> {total, modified, deleted, backscattered}
+        self.distance_stats = {}
 
     def apply_noise_fog(self, points: np.ndarray) -> np.ndarray:
         # Reset stats for this frame
@@ -62,6 +68,7 @@ class FogSimulator:
             "backscattered": 0,
             "error_added": 0,
         }
+        # Don't reset distance_stats - accumulate across all frames
 
         # Normalize input to numpy array early to avoid len() on scalars
         if points is None:
@@ -110,6 +117,28 @@ class FogSimulator:
 
         backscatter_mask = modify_mask & ~delete_mask
         n_back = int(np.sum(backscatter_mask))
+        
+        # --- Track distance-binned statistics ---
+        # Bin indices for each point (digitize returns 1-indexed bins)
+        bin_indices = np.digitize(dist, self.distance_bins) - 1
+        
+        for bin_idx in range(len(self.distance_bins) - 1):
+            in_bin = (bin_indices == bin_idx)
+            n_in_bin = int(np.sum(in_bin))
+            
+            if n_in_bin > 0:
+                if bin_idx not in self.distance_stats:
+                    self.distance_stats[bin_idx] = {
+                        "total": 0,
+                        "modified": 0,
+                        "deleted": 0,
+                        "backscattered": 0,
+                    }
+                
+                self.distance_stats[bin_idx]["total"] += n_in_bin
+                self.distance_stats[bin_idx]["modified"] += int(np.sum(modify_mask & in_bin))
+                self.distance_stats[bin_idx]["deleted"] += int(np.sum(delete_mask & in_bin))
+                self.distance_stats[bin_idx]["backscattered"] += int(np.sum(backscatter_mask & in_bin))
 
         if n_back > 0:
             # Teufel: new distance drawn from exponential pdf, then shifted by d_min
@@ -164,3 +193,25 @@ class FogSimulator:
             "delete_rate": float(self.stats.get("deleted", 0)) / total,
             "backscatter_rate": float(self.stats.get("backscattered", 0)) / total,
         }
+    
+    def get_distance_statistics(self):
+        """Return distance-binned statistics as list of dicts."""
+        results = []
+        for bin_idx in sorted(self.distance_stats.keys()):
+            stats = self.distance_stats[bin_idx]
+            total = stats["total"]
+            if total > 0:
+                results.append({
+                    "bin_idx": bin_idx,
+                    "distance_min": self.distance_bins[bin_idx],
+                    "distance_max": self.distance_bins[bin_idx + 1],
+                    "distance_center": (self.distance_bins[bin_idx] + self.distance_bins[bin_idx + 1]) / 2,
+                    "total": total,
+                    "modified": stats["modified"],
+                    "deleted": stats["deleted"],
+                    "backscattered": stats["backscattered"],
+                    "modified_percent": 100.0 * stats["modified"] / total,
+                    "deleted_percent": 100.0 * stats["deleted"] / total,
+                    "backscattered_percent": 100.0 * stats["backscattered"] / total,
+                })
+        return results
