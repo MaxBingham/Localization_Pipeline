@@ -73,7 +73,7 @@ def main():
     parser.add_argument("--sequences", nargs="+", default=None, help="List of sequences (overrides --sequence)")
     parser.add_argument("--data_root", default="data/kitti", help="Root directory of KITTI data")
     parser.add_argument("--visualize", action="store_true", help="Enable visualization")
-    parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 50], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
+    parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 100], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
     parser.add_argument("--rain_range", nargs=3, type=int, default=[10, 101, 10], metavar=('START', 'END', 'STEP'), help="Rain rate range: start end step (default: 10 101 10)")
     parser.add_argument("--fog_metric", type=str, choices=["distance", "chamfer"], default="distance", help="Fog parameterization metric (default: distance)")
 
@@ -148,7 +148,7 @@ def main():
                 print(f"    ✓ COMPLETED")
                 if run_stats:
                     # Separate point cloud stats from localization metrics
-                    pc_stats = {k: v for k, v in run_stats.items() if k not in ["ape", "rpe"]}
+                    pc_stats = {k: v for k, v in run_stats.items() if k not in ["ape", "rpe", "distance_stats"]}
                     evo_metrics = {k: v for k, v in run_stats.items() if k in ["ape", "rpe"]}
                     
                     logger.log_point_cloud_stats(
@@ -168,10 +168,9 @@ def main():
                     
                     # Log distance-binned statistics for fog
                     if fault_model == "fog" and visibility is not None:
-                        from lfi.apply_fault_model import get_fog_simulator
-                        sim = get_fog_simulator(visibility, fog_metric)
-                        if sim is not None:
-                            distance_stats = sim.get_distance_statistics()
+                        distance_stats = run_stats.get("distance_stats", [])
+                        if distance_stats:
+                            print(f"    → Distance bins logged: {len(distance_stats)} bins")
                             logger.log_distance_stats(
                                 sequence=sequence,
                                 fault_model=fault_model,
@@ -179,6 +178,8 @@ def main():
                                 rain_rate=0,
                                 distance_stats=distance_stats,
                             )
+                        else:
+                            print(f"    ⚠ Warning: No distance stats available")
                     
                 stats["success"] += 1
             else:
