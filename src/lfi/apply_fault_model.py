@@ -138,3 +138,13 @@ def load_fault_stats() -> dict:
         with open(_STATS_FILE, "r") as f:
             return json.load(f)
     return {}
+
+
+def get_fog_simulator(visibility: float, fog_metric: str = "distance"):
+    """Get the cached FogSimulator instance for accessing distance statistics.
+    
+    Returns:
+        FogSimulator instance or None if not found in cache
+    """
+    cache_key = (visibility, fog_metric)
+    return _SIM_CACHE["fog"].get(cache_key)
