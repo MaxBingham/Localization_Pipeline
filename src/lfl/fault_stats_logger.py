@@ -61,7 +61,7 @@ class FaultStatsLogger:
     def _get_base_row(self, sequence: str, fault_model: str, visibility: float, rain_rate: float) -> dict:
         """Get common fields for both CSV types."""
         return {
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "sequence": sequence,
             "fault_model": fault_model,
             "visibility": visibility or 0,
