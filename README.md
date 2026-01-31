@@ -10,13 +10,10 @@ lidar-fault-localization/
 │   ├── kitti
 │   │   ├── poses/
 │   │   └── sequences/
-│   └── lidaroc
-│       ├── 5m/
-│       │   ├── 2_cover/
-│       │   ├── 4_mudDrop/
-│       │   └── ...
+│   └── TO BE ADDED
+│       ├── Fog   
 │       │  
-│       └── 10m/
+│       └── Rain
 │
 ├── external
 │   ├── evo             # Evo
@@ -58,71 +55,75 @@ chmod +x setup.sh
 ./setup.sh
 ```
 
-Das Script richtet automatisch die virtuelle Umgebung ein, installiert Abhängigkeiten und klont KISS-ICP.
+Das Script führt automatisch durch:
+- Systemabhängigkeiten für verschiedene Linux-Distributionen installieren (Ubuntu, Fedora, RHEL, Arch, openSUSE)
+- Python 3.10+ automatisch finden und verwenden
+- Virtuelle Umgebung erstellen
+- Alle Python-Abhängigkeiten installieren
+- KISS-ICP klonen und modifizieren
+- Installation validieren
 
-### Manuelle Einrichtung
+**Unterstützte Distributionen:**
+- Ubuntu/Debian (apt)
+- Fedora (dnf)
+- RHEL/CentOS (yum)
+- Arch Linux (pacman)
+- openSUSE (zypper)
 
-1. Python einrichten
-```
-sudo apt update
-sudo apt install python3-venv python3-pip python3-tk
-```
-
-2. Repository clonen
-```
-git clone <repository-url>
-cd lidar-fault-localization
-```
-
-3. Virtuelle Umgebung einrichten
-```
-python3 -m venv venv
+3. Installation testen (optional aber empfohlen)
+```bash
+# Virtuelle Umgebung aktivieren
 source venv/bin/activate
-```
 
-4. Abhängigkeiten installieren
-```
-pip install -e .
-```
-
-5. Daten herunterladen
-```
-# KITTI Odometry Dataset
-# Download von http://www.cvlibs.net/datasets/kitti/eval_odometry.php
-# Entpacken nach data/kitti/
-```
-
----
-
-## Kurzanleitung
-
-1. lfl_pipeline command Übersicht
-```
+# Test-Kommando ausführen
 lfl_pipeline --help
 ```
 
-2. Beispielaufruf
-```
-# Run KISS-ICP mit KITTI-Sequenz 03
+## Metriken und Visualisierung
 
-lfl_pipeline --sequence 03     
+Das System generiert automatisch zwei CSV-Dateien für detaillierte Metrik-Analysen:
 
-# Run KISS-ICP mit KITTI-Sequenz 03 und dem dummy-Fehlermodell dirt
-# Visualisiert Ergebnisse
+### Point Cloud Metriken (`results/point_cloud_metrics.csv`)
+- `total_frames`: Anzahl der verarbeiteten Frames
+- `total_points`: Gesamtanzahl der Punkte
+- `deleted_points`: Anzahl gelöschter Punkte durch Fault-Modelle
+- `deleted_percent`: Prozentsatz gelöschter Punkte
+- `backscattered_points`: Anzahl backscattered Punkte
+- `backscattered_percent`: Prozentsatz backscattered Punkte
+- `modified_points`: Gesamtanzahl modifizierter Punkte
 
-lfl_pipeline --sequence 03 --visualize --fault_model dirt      
+### Localization Metriken (`results/localization_metrics.csv`)
+- `ape_rmse`, `ape_mean`, `ape_median`, `ape_std`: Absolute Pose Error Metriken
+- `rpe_rmse`, `rpe_mean`, `rpe_median`, `rpe_std`: Relative Pose Error Metriken
+
+### Automatische Plots generieren
+
+Nach dem Ausführen von Experimenten können Plots generiert werden:
+
+```bash
+# Plots für Point Cloud Metriken (Deletion/Backscattering vs Visibility)
+# und Localization Metriken (APE/RPE vs Visibility) generieren
+python -m lfl.plot_metrics
+
+# Oder mit benutzerdefinierten Pfaden
+python -m lfl.plot_metrics --results_dir results --output_dir results/plots
 ```
 
-3. lfa command Übersicht
-```
-lfa --help
+Die Plots werden als PNG-Dateien in `results/plots/` gespeichert.
+
+### Batch-Experimente mit dem Runner
+
+Für systematische Analysen verschiedener Fault-Parameter:
+
+```bash
+# Fog-Experimente mit verschiedenen Visibility-Werten
+python -m lfl.runner --fault_model fog --sequence 07 --data_root data/kitti
+
+# Rain-Experimente mit verschiedenen Rain-Rates
+python -m lfl.runner --fault_model rain --sequence 07 --data_root data/kitti
 ```
 
-4. Beispielaufruf
-```
-# Analyse mit LIDAROC Sequen 20m, starker Verschmutzung, Fehlermodell dirt
-# Metrik: Modified Hausdorff Distance
+Der Runner führt automatisch alle Konfigurationen aus und loggt alle Metriken in die CSV-Dateien.
 
-lfa --sequence 20m --oc_type mudDrop --oc_level high --fault_model dirt --metric hausdorff
-   
-```
+---
+

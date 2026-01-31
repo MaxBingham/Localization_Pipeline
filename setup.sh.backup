@@ -1,0 +1,76 @@
+#!/bin/bash
+
+# Setup script for lidar-fault-localization
+
+set -e
+
+echo "Setting up lidar-fault-localization..."
+
+# Check if we're on Ubuntu/Debian
+if command -v apt-get &> /dev/null; then
+    echo "Detected Ubuntu/Debian system. Installing system dependencies..."
+    sudo apt-get update
+    sudo apt-get install -y python3-venv python3-pip python3-tk python3-dev build-essential cmake git
+elif command -v yum &> /dev/null; then
+    echo "Detected RHEL/CentOS system. Installing system dependencies..."
+    sudo yum install -y python3 python3-pip python3-devel cmake git gcc gcc-c++
+elif command -v pacman &> /dev/null; then
+    echo "Detected Arch Linux system. Installing system dependencies..."
+    sudo pacman -S --noconfirm python python-pip python-tk cmake git base-devel
+else
+    echo "Warning: Could not detect package manager. Please ensure you have:"
+    echo "  - Python 3.10+"
+    echo "  - pip"
+    echo "  - build tools (cmake, gcc, etc.)"
+    echo "  - git"
+fi
+
+# Check if Python 3.10+ is available
+if ! command -v python3 &> /dev/null; then
+    echo "Python3 not found. Please install Python 3.10 or higher."
+    exit 1
+fi
+
+PYTHON_VERSION=$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
+if python3 -c 'import sys; exit(0 if sys.version_info >= (3, 10) else 1)'; then
+    echo "Python $PYTHON_VERSION found."
+else
+    echo "Python $PYTHON_VERSION is too old. Need Python 3.10+."
+    exit 1
+fi
+
+# Create virtual environment
+echo "Creating virtual environment..."
+python3 -m venv venv
+source venv/bin/activate
+
+# Upgrade pip
+pip install --upgrade pip
+
+# Install the project
+echo "Installing project dependencies..."
+pip install -e .
+
+# Setup KISS-ICP
+echo "Setting up KISS-ICP..."
+if [ ! -d "external/kiss-icp" ]; then
+    echo "Cloning KISS-ICP..."
+    git clone https://github.com/PRBonn/kiss-icp.git external/kiss-icp
+    echo "Applying local modifications..."
+    cp -r kiss_icp_modifications/* external/kiss-icp/python/
+fi
+
+cd external/kiss-icp
+pip install -e python
+cd ../..
+
+cd ../..
+
+echo "Setup complete!"
+echo ""
+echo "Next steps:"
+echo "1. Download KITTI dataset to data/kitti/"
+echo "2. Activate environment: source venv/bin/activate"
+echo "3. Run pipeline: lfl_pipeline --help"
+echo ""
+echo "For detailed instructions, see README.md"
