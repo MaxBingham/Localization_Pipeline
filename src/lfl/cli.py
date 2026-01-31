@@ -49,6 +49,13 @@ def main():
         default=None,
         help="Rain rate in mm/h (required for rain)"
     )
+    parser.add_argument(
+        "--fog_metric",
+        type=str,
+        choices=["distance", "chamfer"],
+        default="distance",
+        help="Fog parameterization metric (default: distance)"
+    )
 
     args = parser.parse_args()
 

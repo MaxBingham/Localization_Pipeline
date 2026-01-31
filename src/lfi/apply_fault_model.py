@@ -29,9 +29,17 @@ def apply_fault_model(
     faultmodel: str | None,
     visibility: float = 0.1,
     rain_rate: float = 10.0,
+    fog_metric: str = "distance",
 ) -> np.ndarray:
     """
     Apply a fault model to a LiDAR point cloud and update global statistics.
+    
+    Args:
+        points: (N, 3) array of xyz coordinates
+        faultmodel: Type of fault model ("fog", "rain", "dirt", "none")
+        visibility: Visibility in meters (for fog)
+        rain_rate: Rain rate in mm/h (for rain)
+        fog_metric: Fog parameterization to use ("distance" or "chamfer")
     """
 
     if faultmodel is None or str(faultmodel).lower() == "none":
@@ -55,10 +63,11 @@ def apply_fault_model(
 
     # --- Fog ----------------------------------------------------------------
     if faultmodel == "fog":
-        sim = _SIM_CACHE["fog"].get(visibility)
+        cache_key = (visibility, fog_metric)
+        sim = _SIM_CACHE["fog"].get(cache_key)
         if sim is None:
-            sim = FogSimulator(visibility)
-            _SIM_CACHE["fog"][visibility] = sim
+            sim = FogSimulator(visibility, metric=fog_metric)
+            _SIM_CACHE["fog"][cache_key] = sim
 
         result = sim.apply_noise_fog(points)
 
