@@ -10,13 +10,10 @@ lidar-fault-localization/
 │   ├── kitti
 │   │   ├── poses/
 │   │   └── sequences/
-│   └── lidaroc
-│       ├── 5m/
-│       │   ├── 2_cover/
-│       │   ├── 4_mudDrop/
-│       │   └── ...
+│   └── TO BE ADDED
+│       ├── Fog   
 │       │  
-│       └── 10m/
+│       └── Rain
 │
 ├── external
 │   ├── evo             # Evo
@@ -82,56 +79,6 @@ source venv/bin/activate
 lfl_pipeline --help
 ```
 
-1. Systemabhängigkeiten installieren
-```
-# Ubuntu/Debian
-sudo apt update
-sudo apt install python3-venv python3-pip python3-tk python3-dev build-essential cmake git
-
-# CentOS/RHEL
-sudo yum install python3 python3-pip python3-devel cmake git gcc gcc-c++
-
-# Arch Linux
-sudo pacman -S python python-pip python-tk cmake git base-devel
-```
-
-2. Repository clonen
-```
-git clone <repository-url>
-cd lidar-fault-localization
-```
-
-3. Virtuelle Umgebung einrichten
-```
-python3 -m venv venv
-source venv/bin/activate
-```
-
-4. Abhängigkeiten installieren
-```
-pip install -e .
-```
-
-5. KISS-ICP einrichten
-```
-# KISS-ICP wird automatisch mit lokalen Modifikationen für Fault-Injection eingerichtet
-# Die modifizierte Version unterstützt Fog- und Rain-Fault-Modelle
-```
-
-6. Daten herunterladen
-```
-# KITTI Odometry Dataset von http://www.cvlibs.net/datasets/kitti/eval_odometry.php
-# Entpacken nach data/kitti/
-# Mindestens sequences/07/ und poses/ benötigt
-```
-```
-# KITTI Odometry Dataset
-# Download von http://www.cvlibs.net/datasets/kitti/eval_odometry.php
-# Entpacken nach data/kitti/
-```
-
----
-
 ## Metriken und Visualisierung
 
 Das System generiert automatisch zwei CSV-Dateien für detaillierte Metrik-Analysen:
@@ -180,96 +127,3 @@ Der Runner führt automatisch alle Konfigurationen aus und loggt alle Metriken i
 
 ---
 
-## Fehlerbehebung (Troubleshooting)
-
-### Python-Version nicht gefunden
-```bash
-# Verfügbare Python-Versionen überprüfen
-python3 --version
-python3.10 --version
-python3.11 --version
-
-# Auf Ubuntu/Debian
-sudo apt install python3.10 python3.10-venv
-
-# Auf Fedora/RHEL
-sudo dnf install python3.10
-```
-
-### Berechtigungsfehler bei System-Installation
-```bash
-# Setup ohne sudo ausführen (manuelle Installation der System-Pakete)
-sudo apt install python3-venv python3-pip python3-dev cmake git ninja-build
-./setup.sh
-```
-
-### KISS-ICP Build-Fehler
-```bash
-# CMake und Ninja manuell installieren
-sudo apt install cmake ninja-build     # Ubuntu
-sudo dnf install cmake ninja-build     # Fedora
-
-# Oder neueste Version aus Source installieren
-pip install --upgrade cmake ninja
-```
-
-### KISS-ICP C++ Abhängigkeiten fehlen
-KISS-ICP benötigt zusätzliche C++ Bibliotheken:
-```bash
-# Ubuntu/Debian
-sudo apt install libeigen3-dev libtbb-dev
-
-# Fedora
-sudo dnf install eigen3-devel tbb-devel
-
-# Arch Linux
-sudo pacman -S eigen tbb
-
-# openSUSE
-sudo zypper install libeigen3-devel tbb-devel
-
-# Hinweis: Sophus wird normalerweise automatisch heruntergeladen und kompiliert
-# Nach Installation: KISS-ICP neu installieren
-cd external/kiss-icp
-pip install -e python
-```
-
-### KISS-ICP Build schlägt weiterhin fehl
-Wenn die Installation weiterhin fehlschlägt:
-```bash
-# Build-Verzeichnis leeren und neu versuchen
-cd external/kiss-icp
-rm -rf build/
-pip install -e python --no-build-isolation
-
-# Oder: Systemweite Installation anstatt editable
-pip install kiss-icp
-
-# Build-Logs prüfen
-cd external/kiss-icp
-python -m pip install -e python -v 2>&1 | tee build.log
-```
-
-### Virtuelle Umgebung nicht aktiviert
-```bash
-# Nach Setup immer aktivieren
-source venv/bin/activate
-
-# Überprüfen
-which python  # Sollte venv/bin/python zeigen
-```
-
-### Fehler beim Daten-Import
-- Stelle sicher, dass KITTI-Daten korrekt heruntergeladen und entpackt wurden
-- Pfad-Struktur: `data/kitti/sequences/07/`, `data/kitti/poses/07.txt`
-- Überprüfe Dateiberechtigungen: `chmod -R 755 data/kitti/`
-
-### Allgemeine Probleme
-```bash
-# Virtuelle Umgebung reaktivieren
-source venv/bin/activate
-
-# Abhängigkeiten neu installieren
-pip install -e . --force-reinstall
-pip install -e . --force-reinstall
-```

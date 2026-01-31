@@ -5,7 +5,10 @@ __pycache__/
 # Packaging artifacts
 *.egg-info/
 build/
-data/
+data/results
+
+# Results directory (generated output)
+data/results
 
 # Virtual environments
 venv/
