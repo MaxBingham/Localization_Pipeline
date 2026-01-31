@@ -9,12 +9,27 @@ import numpy as np
 class FaultStatsLogger:
     """Logger for fault injection stats with separate CSVs for point cloud and localization metrics."""
 
-    def __init__(self, results_dir: str = "results"):
+    def __init__(self, results_dir: str = "results", run_name: str = None):
+        """
+        Initialize logger with optional run-specific naming.
+        
+        Args:
+            results_dir: Base directory for results
+            run_name: Optional unique identifier for this run (e.g., "fog_chamfer_seq03_20260131_143022")
+                     If None, appends to default CSV files
+        """
         self.results_dir = Path(results_dir)
         self.results_dir.mkdir(exist_ok=True)
+        self.run_name = run_name
 
-        # Point cloud metrics CSV
-        self.pc_file = self.results_dir / "point_cloud_metrics.csv"
+        # Generate filenames based on run_name
+        if run_name:
+            self.pc_file = self.results_dir / f"point_cloud_metrics_{run_name}.csv"
+            self.loc_file = self.results_dir / f"localization_metrics_{run_name}.csv"
+        else:
+            self.pc_file = self.results_dir / "point_cloud_metrics.csv"
+            self.loc_file = self.results_dir / "localization_metrics.csv"
+
         self.pc_fields = [
             "timestamp",
             "sequence",
@@ -32,7 +47,6 @@ class FaultStatsLogger:
         ]
 
         # Localization metrics CSV
-        self.loc_file = self.results_dir / "localization_metrics.csv"
         self.loc_fields = [
             "timestamp",
             "sequence",
