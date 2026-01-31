@@ -22,6 +22,7 @@ class FogSimulator:
         self.b = float(b)
 
         # Small range-noise proxy (radial-only); keep conservative
+        #####HOW DID WE CHOOSE THIS######
         self.a_turb = 1.5e-2
         self.b_turb = 0.0015
         self.c_turb = 0.6e-2
