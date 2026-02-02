@@ -112,28 +112,14 @@ Die Plots werden als PNG-Dateien in `results/plots/<run_name>/` gespeichert.
 Für systematische Analysen verschiedener Fault-Parameter:
 
 ```bash
-# Fog-Experimente mit verschiedenen Visibility-Werten (default: distance metric)
+# Fog-Experimente mit verschiedenen Visibility-Werten
 python -m lfl.runner --fault_model fog --sequence 07 --data_root data/kitti
-
-# Fog-Experimente mit Chamfer-Distanz-Metrik
-python -m lfl.runner --fault_model fog --sequence 07 --fog_metric chamfer --data_root data/kitti
 
 # Rain-Experimente mit verschiedenen Rain-Rates
 python -m lfl.runner --fault_model rain --sequence 07 --data_root data/kitti
 ```
 
 Der Runner führt automatisch alle Konfigurationen aus und loggt alle Metriken in die CSV-Dateien.
-
-#### Verfügbare Parameter
-
-- `--fault_model {fog, rain}`: Fault-Modell (erforderlich)
-- `--sequence`: KITTI Sequenz (z.B. 07)
-- `--fog_range START END STEP`: Visibility-Bereich für Fog-Experimente (Ganzzahlen)
-- `--rain_range START END STEP`: Rain-Rate-Bereich für Rain-Experimente (Ganzzahlen)
-- `--fog_metric {distance, chamfer}`: Fog-Parametrisierung (default: `distance`)
-  - `distance`: Optimiert für Distanz-Metrik (Standard)
-  - `chamfer`: Optimiert für Chamfer-Distanz-Metrik
-- `--data_root`: Pfad zum KITTI Datensatz (default: `data/kitti`)
 
 ---
 
