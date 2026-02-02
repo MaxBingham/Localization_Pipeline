@@ -92,10 +92,13 @@ def export_summary_csv(
 def load_simulation_csv(sim_csv_path: Path) -> Dict:
     """
     Load simulation metrics CSV for comparison.
+    Supports multiple formats: custom format and LFL runner format with survival_curve arrays.
     
     :param sim_csv_path: Path to simulation CSV
     :return: Dict with survival_prob and range_center arrays
     """
+    import ast
+    
     metrics = {
         'survival_prob': [],
         'range_center': []
@@ -103,34 +106,57 @@ def load_simulation_csv(sim_csv_path: Path) -> Dict:
     
     with open(sim_csv_path, 'r') as f:
         reader = csv.DictReader(f)
+        first_row = True
+        
         for row in reader:
-            # Try different possible column names for survival probability
-            survival = None
-            for col_name in ['survival_prob', 'survival_probability', 'deleted_percent']:
-                if col_name in row:
-                    if col_name == 'deleted_percent':
-                        # Convert from deletion percent to survival probability
-                        survival = 1.0 - (float(row[col_name]) / 100.0)
-                    else:
-                        survival = float(row[col_name])
-                    break
+            # Try to handle LFL runner format (with survival_curve as stringified array)
+            if 'survival_curve' in row:
+                try:
+                    survival_curve_str = row['survival_curve']
+                    # Parse the stringified list
+                    survival_curve = ast.literal_eval(survival_curve_str)
+                    # Filter out inf values
+                    survival_curve = [s for s in survival_curve if np.isfinite(s)]
+                    
+                    if survival_curve:
+                        # Use mean survival as aggregate
+                        mean_survival = np.mean(survival_curve)
+                        metrics['survival_prob'].append(mean_survival)
+                        
+                        # Use scan index or row position as pseudo-range
+                        range_val = float(row.get('scan_idx', len(metrics['survival_prob']) - 1))
+                        metrics['range_center'].append(range_val)
+                except (ValueError, SyntaxError):
+                    pass  # Skip malformed rows
+            else:
+                # Try custom format with explicit columns
+                survival = None
+                for col_name in ['survival_prob', 'survival_probability', 'deleted_percent']:
+                    if col_name in row:
+                        if col_name == 'deleted_percent':
+                            survival = 1.0 - (float(row[col_name]) / 100.0)
+                        else:
+                            survival = float(row[col_name])
+                        break
+                
+                if survival is None:
+                    if first_row:
+                        raise ValueError(f"Could not find survival probability column in {sim_csv_path}")
+                    continue
+                
+                metrics['survival_prob'].append(survival)
+                
+                range_val = None
+                for col_name in ['range_center', 'distance_center', 'range']:
+                    if col_name in row:
+                        range_val = float(row[col_name])
+                        break
+                
+                if range_val is None:
+                    range_val = float(row.get('scan_idx', len(metrics['survival_prob']) - 1))
+                
+                metrics['range_center'].append(range_val)
             
-            if survival is None:
-                raise ValueError(f"Could not find survival probability column in {sim_csv_path}")
-            
-            metrics['survival_prob'].append(survival)
-            
-            # Try different column names for range
-            range_val = None
-            for col_name in ['range_center', 'distance_center', 'range']:
-                if col_name in row:
-                    range_val = float(row[col_name])
-                    break
-            
-            if range_val is None:
-                raise ValueError(f"Could not find range column in {sim_csv_path}")
-            
-            metrics['range_center'].append(range_val)
+            first_row = False
     
-    import numpy as np
     return {k: np.array(v) for k, v in metrics.items()}
