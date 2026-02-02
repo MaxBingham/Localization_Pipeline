@@ -66,7 +66,7 @@ def main():
         parser.error("--rain_rate must be set when fault_model=rain")
 
     stats, result_dir = run_lfl(args)
-    print(json.dumps({"stats": stats, "result_dir": str(result_dir)}), file=sys.stderr)
+    print(json.dumps({"stats": stats, "result_dir": result_dir}), file=sys.stderr)
 
 if __name__ == "__main__":
     main()

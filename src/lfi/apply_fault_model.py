@@ -20,6 +20,9 @@ _FAULT_STATS = {
     "total_deleted": 0,
     "total_backscattered": 0,
     "total_modified": 0,
+    "intensity_atten_mean": 0.0,
+    "intensity_atten_median": 0.0,
+    "intensity_atten_std": 0.0,
 }
 
 _STATS_FILE = Path(os.environ.get("LFI_STATS_FILE", "/tmp/lfi_stats.json"))
@@ -37,7 +40,7 @@ def apply_fault_model(
     Apply a fault model to a LiDAR point cloud and update global statistics.
     
     Args:
-        points: (N, 3) array of xyz coordinates
+        points: (N, 4) array [x, y, z, intensity]
         faultmodel: Type of fault model ("fog", "rain", "dirt", "none")
         visibility: Visibility in meters (for fog)
         rain_rate: Rain rate in mm/h (for rain)
@@ -47,8 +50,8 @@ def apply_fault_model(
     if faultmodel is None or str(faultmodel).lower() == "none":
         return points
 
-    if points.ndim != 2 or points.shape[1] != 3:
-        raise ValueError("points must have shape (N, 3)")
+    if points.ndim != 2 or points.shape[1] != 4:
+        raise ValueError("points must have shape (N, 4) [x, y, z, intensity]")
 
     n_in = points.shape[0]
 
@@ -78,6 +81,11 @@ def apply_fault_model(
         _FAULT_STATS["total_deleted"] += n_in - result.shape[0]
         _FAULT_STATS["total_backscattered"] += sim.stats.get("backscattered", 0)
         _FAULT_STATS["total_modified"] += sim.stats.get("modified", 0)
+        # Keep last frame's intensity stats
+        if sim.stats.get("intensity_atten_mean", 0.0) > 0:
+            _FAULT_STATS["intensity_atten_mean"] = sim.stats.get("intensity_atten_mean", 0.0)
+            _FAULT_STATS["intensity_atten_median"] = sim.stats.get("intensity_atten_median", 0.0)
+            _FAULT_STATS["intensity_atten_std"] = sim.stats.get("intensity_atten_std", 0.0)
         save_fault_stats()
 
         return result
@@ -113,6 +121,9 @@ def reset_fault_stats():
         "total_deleted": 0,
         "total_backscattered": 0,
         "total_modified": 0,
+        "intensity_atten_mean": 0.0,
+        "intensity_atten_median": 0.0,
+        "intensity_atten_std": 0.0,
     }
 
 
@@ -124,6 +135,9 @@ def reset_fault_stats() -> None:
         "total_deleted": 0,
         "total_backscattered": 0,
         "total_modified": 0,
+        "intensity_atten_mean": 0.0,
+        "intensity_atten_median": 0.0,
+        "intensity_atten_std": 0.0,
     })
     if _STATS_FILE.exists():
         _STATS_FILE.unlink()

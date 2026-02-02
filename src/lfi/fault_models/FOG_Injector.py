@@ -3,11 +3,12 @@ import numpy as np
 
 class FogSimulator:
     """
-    Probabilistic fog model inspired by Teufel et al. (Exercise 1):
+    Physically correct fog model based on Teufel et al.:
       1) Per-point modification probability: p_modify(d) = 1 - exp(-d * epsilon)
-      2) If modified: either delete with p_delete(V) or move (backscatter) with Exp(lambda)
-      3) For remaining surface returns: add radial ranging error (distance-domain noise)
-    Intensity is treated as latent and absorbed into deletion/backscatter/noise mechanisms.
+      2) If modified: either delete with p_delete(V) or backscatter with Exp(lambda)
+      3) Intensity attenuation via Beer-Lambert law for unmodified points
+      4) Backscattered points receive weak intensity (0-32% normal distribution)
+    No geometry modification except for backscattered points (false returns).
     """
 
     def __init__(self, V, metric="distance", epsilon=None, lambda_=None, a=None, b=None, d_min=0.63, seed=None):
@@ -53,73 +54,83 @@ class FogSimulator:
             "modified": 0,
             "deleted": 0,
             "backscattered": 0,
-            "error_added": 0,
+            "intensity_atten_mean": 0.0,
+            "intensity_atten_median": 0.0,
+            "intensity_atten_std": 0.0,
         }
         
         # Distance-binned statistics: dict[bin_idx] -> {total, modified, deleted, backscattered}
         self.distance_stats = {}
 
     def apply_noise_fog(self, points: np.ndarray) -> np.ndarray:
+        """
+        Apply physically correct fog model with intensity attenuation.
+        
+        Args:
+            points: (N, 4) array [x, y, z, intensity]
+        
+        Returns:
+            (M, 4) array [x, y, z, intensity_attenuated] where M <= N
+        """
         # Reset stats for this frame
         self.stats = {
             "total": 0,
             "modified": 0,
             "deleted": 0,
             "backscattered": 0,
-            "error_added": 0,
+            "intensity_atten_mean": 0.0,
+            "intensity_atten_median": 0.0,
+            "intensity_atten_std": 0.0,
         }
         # Don't reset distance_stats - accumulate across all frames
 
-        # Normalize input to numpy array early to avoid len() on scalars
+        # Validate input
         if points is None:
             return points
 
         points = np.asarray(points, dtype=float)
-        # If empty input, return an empty (0,3) array
         if points.size == 0:
-            return points.reshape((0, 3)) if points.ndim == 1 else points.reshape((0, 3))
+            return points.reshape((0, 4)) if points.ndim == 1 else points.reshape((0, 4))
 
-        if points.ndim != 2 or points.shape[1] != 3:
-            raise ValueError("points must be an (N,3) array of xyz coordinates")
+        if points.ndim != 2 or points.shape[1] != 4:
+            raise ValueError("points must be an (N, 4) array [x, y, z, intensity]")
 
         N = points.shape[0]
-        self.stats["total"] += int(N)
+        self.stats["total"] = int(N)
+
+        # Work on a copy
+        result = points.copy()
+        
+        # Extract geometry and intensity
+        xyz = result[:, :3]
+        intensity_orig = result[:, 3].copy()
 
         # --- Geometry
-        dist = np.linalg.norm(points, axis=1)
+        dist = np.linalg.norm(xyz, axis=1)
         dist_safe = np.maximum(dist, 1e-6)
-        dirs = points / dist_safe[:, None]  # unit beam directions
+        dirs = xyz / dist_safe[:, None]  # unit beam directions
 
         # --- 1) Choose points to modify (distance-dependent)
         # Paper: p_modify(d) = 1 - exp(-d·ε)
-        # This is the probability that a point at distance d interacts with fog
         p_modify = 1.0 - np.exp(-dist * self.epsilon)
-        # numeric safety
         p_modify = np.clip(p_modify, 0.0, 1.0)
 
         modify_mask = self.rng.random(N) < p_modify
-        self.stats["modified"] += int(np.sum(modify_mask))
+        self.stats["modified"] = int(np.sum(modify_mask))
 
         # --- 2) If modified: delete with p_delete(V), else backscatter (false return)
         # Paper: p_delete = a · e^(b·V) + 1
-        # Joint probability: P(deleted) = P(modified) · P(deleted | modified)
-        #                    P(backscattered) = P(modified) · P(backscattered | modified)
-        #                    where P(backscattered | modified) = 1 - P(deleted | modified)
-        # With a=-0.63, b=-0.020 (distance metric):
-        #   - At V=30m:  p_delete ≈ 0.45 (45% of modified points deleted, 55% backscattered)
-        #   - At V=130m: p_delete ≈ 0.92 (92% of modified points deleted, 8% backscattered)
-        # Lower visibility → more backscattering (correct: dense fog creates more false returns)
         p_delete = self.a * np.exp(self.b * self.V) + 1.0
         p_delete = float(np.clip(p_delete, 0.0, 1.0))
 
         delete_mask = modify_mask & (self.rng.random(N) < p_delete)
-        self.stats["deleted"] += int(np.sum(delete_mask))
+        self.stats["deleted"] = int(np.sum(delete_mask))
 
         backscatter_mask = modify_mask & ~delete_mask
         n_back = int(np.sum(backscatter_mask))
+        self.stats["backscattered"] = n_back
         
         # --- Track distance-binned statistics ---
-        # Bin indices for each point (digitize returns 1-indexed bins)
         bin_indices = np.digitize(dist, self.distance_bins) - 1
         
         for bin_idx in range(len(self.distance_bins) - 1):
@@ -140,44 +151,39 @@ class FogSimulator:
                 self.distance_stats[bin_idx]["deleted"] += int(np.sum(delete_mask & in_bin))
                 self.distance_stats[bin_idx]["backscattered"] += int(np.sum(backscatter_mask & in_bin))
 
+        # --- 3) Backscattering: geometry + weak intensity
         if n_back > 0:
-            # Teufel: new distance drawn from exponential pdf, then shifted by d_min
+            # Geometry: exponential sampling for new distance
             x = self.rng.exponential(scale=self.lambda_, size=n_back)
             dist_back = dist[backscatter_mask]
             d_new = np.minimum(self.d_min + x, dist_back)
 
-            # Place false returns along same beam direction
-            points[backscatter_mask] = dirs[backscatter_mask] * d_new[:, None]
-            self.stats["backscattered"] += n_back
+            # Update xyz for backscattered points
+            result[backscatter_mask, :3] = dirs[backscatter_mask] * d_new[:, None]
+            
+            # Intensity: sample from N(16%, std=5.33%) clipped to [0%, 32%]
+            back_intensity_ratio = self.rng.normal(0.16, 0.16/3.0, size=n_back)
+            back_intensity_ratio = np.clip(back_intensity_ratio, 0.0, 0.32)
+            result[backscatter_mask, 3] = intensity_orig[backscatter_mask] * back_intensity_ratio
 
-        # --- 3) Add ranging error (radial-only) to remaining SURFACE returns (unmodified points)
+        # --- 4) Unmodified points: Beer-Lambert intensity attenuation only
+        # These are true surface returns, attenuated by fog along two-way path
         surface_mask = ~modify_mask
-        n_surface = int(np.sum(surface_mask))
+        if np.any(surface_mask):
+            gamma = -np.log(0.05) / self.V
+            attenuation = np.exp(-gamma * 2.0 * dist[surface_mask])
+            result[surface_mask, 3] = intensity_orig[surface_mask] * attenuation
 
-        if n_surface > 0:
-    
-            #Distance for surface points that are true returns
-            dist_surface = dist[surface_mask]
+        # --- 5) Compute intensity statistics for non-deleted points
+        non_deleted_mask = ~delete_mask
+        if np.sum(non_deleted_mask) > 0:
+            intensity_ratio = result[non_deleted_mask, 3] / np.maximum(intensity_orig[non_deleted_mask], 1e-9)
+            self.stats["intensity_atten_mean"] = float(np.mean(intensity_ratio))
+            self.stats["intensity_atten_median"] = float(np.median(intensity_ratio))
+            self.stats["intensity_atten_std"] = float(np.std(intensity_ratio))
 
-            #Beer Lambert for attenuation 
-            A = np.exp(-2.0 * self.gamma * dist_surface)
-
-            #Mean Range Bias
-            mu_bias = self.d_max * (1.0 - A)
-
-            # Calculate sigma_jitter based on distance and visibility (distance-dependent ranging error)
-
-            '''Test Physical Accurateness of sigma'''
-            sigma_jitter = 0.005 * (dist_surface / self.V)  # Base sigma scaled by distance/visibility ratio
-
-            #stochastic jitter around bias
-            dr = self.rng.normal(loc=mu_bias, scale=sigma_jitter, size=n_surface)
-
-            points[surface_mask] += dirs[surface_mask] * dr[:, None]
-            self.stats["error_added"] += n_surface
-
-        # --- 4) Apply deletion once at the end
-        out = points[~delete_mask].copy()
+        # --- 6) Remove deleted points
+        out = result[~delete_mask].copy()
         return out
 
     def get_statistics(self):
@@ -189,9 +195,11 @@ class FogSimulator:
             "modified": int(self.stats.get("modified", 0)),
             "deleted": int(self.stats.get("deleted", 0)),
             "backscattered": int(self.stats.get("backscattered", 0)),
-            "error_added": int(self.stats.get("error_added", 0)),
             "delete_rate": float(self.stats.get("deleted", 0)) / total,
             "backscatter_rate": float(self.stats.get("backscattered", 0)) / total,
+            "intensity_atten_mean": float(self.stats.get("intensity_atten_mean", 0.0)),
+            "intensity_atten_median": float(self.stats.get("intensity_atten_median", 0.0)),
+            "intensity_atten_std": float(self.stats.get("intensity_atten_std", 0.0)),
         }
     
     def get_distance_statistics(self):
