@@ -53,8 +53,13 @@ def _parse_evo_output(output: str) -> dict:
     return metrics
 
 def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_rate, fog_metric="distance"):
+    import sys
+    
+    # Use the venv Python executable to ensure we use the correct environment
+    venv_kiss_icp = Path(sys.executable).parent / "kiss_icp_pipeline"
+    
     cmd = [
-        "kiss_icp_pipeline",
+        str(venv_kiss_icp),
         "--dataloader", "kitti",
         "--sequence", sequence,
     ]

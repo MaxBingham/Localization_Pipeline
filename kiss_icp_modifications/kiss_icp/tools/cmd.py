@@ -219,6 +219,13 @@ def kiss_icp_pipeline(
         show_default=False,
         rich_help_panel="Additional Options",
     ),
+    fog_metric: str = typer.Option(
+        "distance",
+        "--fog_metric",
+        help="[Optional] Fog metric type: 'distance' or 'chamfer' (default: 'distance')",
+        show_default=False,
+        rich_help_panel="Additional Options",
+    ),
 
 ):
     # Attempt to guess some common file extensions to avoid using the --dataloader flag
@@ -248,6 +255,7 @@ def kiss_icp_pipeline(
             fault_model=fault_model,
             visibility=visibility,
             rain_rate=rain_rate,
+            fog_metric=fog_metric,
         ),
         config=config,
         visualize=visualize,
