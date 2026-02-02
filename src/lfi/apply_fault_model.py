@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import sys
 import numpy as np
 import json
 from lfi.fault_models.dirt import apply_dirt
@@ -22,6 +23,7 @@ _FAULT_STATS = {
 }
 
 _STATS_FILE = Path(os.environ.get("LFI_STATS_FILE", "/tmp/lfi_stats.json"))
+_DISTANCE_STATS_FILE = Path(os.environ.get("LFI_DISTANCE_STATS_FILE", "/tmp/lfi_distance_stats.json"))
 
 
 def apply_fault_model(
@@ -29,9 +31,17 @@ def apply_fault_model(
     faultmodel: str | None,
     visibility: float = 0.1,
     rain_rate: float = 10.0,
+    fog_metric: str = "distance",
 ) -> np.ndarray:
     """
     Apply a fault model to a LiDAR point cloud and update global statistics.
+    
+    Args:
+        points: (N, 3) array of xyz coordinates
+        faultmodel: Type of fault model ("fog", "rain", "dirt", "none")
+        visibility: Visibility in meters (for fog)
+        rain_rate: Rain rate in mm/h (for rain)
+        fog_metric: Fog parameterization to use ("distance" or "chamfer")
     """
 
     if faultmodel is None or str(faultmodel).lower() == "none":
@@ -55,10 +65,11 @@ def apply_fault_model(
 
     # --- Fog ----------------------------------------------------------------
     if faultmodel == "fog":
-        sim = _SIM_CACHE["fog"].get(visibility)
+        cache_key = (visibility, fog_metric)
+        sim = _SIM_CACHE["fog"].get(cache_key)
         if sim is None:
-            sim = FogSimulator(visibility)
-            _SIM_CACHE["fog"][visibility] = sim
+            sim = FogSimulator(visibility, metric=fog_metric)
+            _SIM_CACHE["fog"][cache_key] = sim
 
         result = sim.apply_noise_fog(points)
 
@@ -116,6 +127,8 @@ def reset_fault_stats() -> None:
     })
     if _STATS_FILE.exists():
         _STATS_FILE.unlink()
+    if _DISTANCE_STATS_FILE.exists():
+        _DISTANCE_STATS_FILE.unlink()
 
 
 def save_fault_stats() -> None:
@@ -129,3 +142,31 @@ def load_fault_stats() -> dict:
         with open(_STATS_FILE, "r") as f:
             return json.load(f)
     return {}
+
+
+def get_fog_simulator(visibility: float, fog_metric: str = "distance"):
+    """Get the cached FogSimulator instance for accessing distance statistics.
+    
+    Returns:
+        FogSimulator instance or None if not found in cache
+    """
+    cache_key = (visibility, fog_metric)
+    return _SIM_CACHE["fog"].get(cache_key)
+
+
+def save_distance_stats(visibility: float, fog_metric: str = "distance") -> None:
+    """Save distance statistics from fog simulator to file."""
+    sim = get_fog_simulator(visibility, fog_metric)
+    if sim is not None:
+        distance_stats = sim.get_distance_statistics()
+        _DISTANCE_STATS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(_DISTANCE_STATS_FILE, "w") as f:
+            json.dump(distance_stats, f, indent=2)
+
+
+def load_distance_stats() -> list:
+    """Load distance statistics from file."""
+    if _DISTANCE_STATS_FILE.exists():
+        with open(_DISTANCE_STATS_FILE, "r") as f:
+            return json.load(f)
+    return []
