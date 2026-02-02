@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -51,9 +52,14 @@ def _parse_evo_output(output: str) -> dict:
                 continue
     return metrics
 
-def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_rate):
+def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_rate, fog_metric="distance"):
+    import sys
+    
+    # Use the venv Python executable to ensure we use the correct environment
+    venv_kiss_icp = Path(sys.executable).parent / "kiss_icp_pipeline"
+    
     cmd = [
-        "kiss_icp_pipeline",
+        str(venv_kiss_icp),
         "--dataloader", "kitti",
         "--sequence", sequence,
     ]
@@ -66,6 +72,7 @@ def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_r
         cmd += ["--fault_model", fault_model]
         if fault_model == "fog":
             cmd += ["--visibility", str(visibility)]
+            cmd += ["--fog_metric", fog_metric]
         elif fault_model == "rain":
             cmd += ["--rain_rate", str(rain_rate)]
 
@@ -140,7 +147,7 @@ def run_evo(sequence, result_dir, visualize):
 def run_lfl(args):
     """Run one experiment and return stats dict."""
 
-    from lfi.apply_fault_model import reset_fault_stats
+    from lfi.apply_fault_model import reset_fault_stats, save_distance_stats
     reset_fault_stats()
 
     result_dir = run_kiss_icp(
@@ -150,7 +157,13 @@ def run_lfl(args):
         fault_model=args.fault_model,
         visibility=args.visibility,
         rain_rate=args.rain_rate,
+        fog_metric=getattr(args, 'fog_metric', 'distance'),
     )
+    
+    # Save distance statistics for fog runs
+    if args.fault_model == "fog" and args.visibility is not None:
+        fog_metric = getattr(args, 'fog_metric', 'distance')
+        save_distance_stats(args.visibility, fog_metric)
 
     evo_metrics = run_evo(
         sequence=args.sequence,
@@ -159,14 +172,17 @@ def run_lfl(args):
     )
 
     # Collect stats produced by fault model (written to temp JSON)
-    from lfi.apply_fault_model import load_fault_stats
+    from lfi.apply_fault_model import load_fault_stats, load_distance_stats
 
     stats = load_fault_stats()
+    distance_stats = load_distance_stats() if args.fault_model == "fog" else []
+    
     return {
         "sequence": args.sequence,
         "fault_model": args.fault_model,
         "visibility": args.visibility,
         "rain_rate": args.rain_rate,
+        "distance_stats": distance_stats,
         **stats,
         **evo_metrics,
     }, result_dir

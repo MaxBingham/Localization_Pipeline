@@ -17,6 +17,7 @@ def run_lfl_model(
     visibility: float | None,
     rain_rate: float | None,
     data_root: str,
+    fog_metric: str = "distance",
     pbar=None,
 ):
     """Run one LFL experiment and return (ok, message, stats_dict)."""
@@ -38,6 +39,7 @@ def run_lfl_model(
 
     if fault_model == "fog" and visibility is not None:
         cmd += ["--visibility", str(visibility)]
+        cmd += ["--fog_metric", fog_metric]
     if fault_model == "rain" and rain_rate is not None:
         cmd += ["--rain_rate", str(rain_rate)]
 
@@ -71,8 +73,9 @@ def main():
     parser.add_argument("--sequences", nargs="+", default=None, help="List of sequences (overrides --sequence)")
     parser.add_argument("--data_root", default="data/kitti", help="Root directory of KITTI data")
     parser.add_argument("--visualize", action="store_true", help="Enable visualization")
-    parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 20], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
+    parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 100], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
     parser.add_argument("--rain_range", nargs=3, type=int, default=[10, 101, 10], metavar=('START', 'END', 'STEP'), help="Rain rate range: start end step (default: 10 101 10)")
+    parser.add_argument("--fog_metric", type=str, choices=["distance", "chamfer"], default="distance", help="Fog parameterization metric (default: distance)")
 
     args = parser.parse_args()
 
@@ -80,13 +83,26 @@ def main():
     sequences = args.sequences if args.sequences else [args.sequence]
     visualize = args.visualize
     data_root = args.data_root
+    fog_metric = args.fog_metric
 
-    logger = FaultStatsLogger("results")
+    # Generate unique run name for this runner execution
+    from datetime import datetime
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    seq_str = "_".join(sequences)
+    if fault_model == "fog":
+        run_name = f"{fault_model}_{fog_metric}_seq{seq_str}_{timestamp}"
+    else:
+        run_name = f"{fault_model}_seq{seq_str}_{timestamp}"
+
+    logger = FaultStatsLogger("results", run_name=run_name)
 
     print(f"\n{'='*120}")
     print("  LIDAR FAULT LOCALIZATION RUNNER")
     print(f"  Fault Model: {fault_model.upper()}")
     print(f"  Sequences: {', '.join(sequences)}")
+    if fault_model == "fog":
+        print(f"  Fog Metric: {fog_metric}")
+    print(f"  Run Name: {run_name}")
     print(f"  Point Cloud Metrics: {logger.get_point_cloud_file()}")
     print(f"  Localization Metrics: {logger.get_localization_file()}")
     print(f"{'='*120}\n")
@@ -124,6 +140,7 @@ def main():
                 visibility=visibility,
                 rain_rate=rain_rate,
                 data_root=data_root,
+                fog_metric=fog_metric,
                 pbar=seq_pbar,
             )
 
@@ -131,7 +148,7 @@ def main():
                 print(f"    ✓ COMPLETED")
                 if run_stats:
                     # Separate point cloud stats from localization metrics
-                    pc_stats = {k: v for k, v in run_stats.items() if k not in ["ape", "rpe"]}
+                    pc_stats = {k: v for k, v in run_stats.items() if k not in ["ape", "rpe", "distance_stats"]}
                     evo_metrics = {k: v for k, v in run_stats.items() if k in ["ape", "rpe"]}
                     
                     logger.log_point_cloud_stats(
@@ -148,6 +165,22 @@ def main():
                         rain_rate=rain_rate or 0,
                         evo_metrics=evo_metrics,
                     )
+                    
+                    # Log distance-binned statistics for fog
+                    if fault_model == "fog" and visibility is not None:
+                        distance_stats = run_stats.get("distance_stats", [])
+                        if distance_stats:
+                            print(f"    → Distance bins logged: {len(distance_stats)} bins")
+                            logger.log_distance_stats(
+                                sequence=sequence,
+                                fault_model=fault_model,
+                                visibility=visibility,
+                                rain_rate=0,
+                                distance_stats=distance_stats,
+                            )
+                        else:
+                            print(f"    ⚠ Warning: No distance stats available")
+                    
                 stats["success"] += 1
             else:
                 print(f"    ✗ FAILED: {msg}")

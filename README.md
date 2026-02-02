@@ -101,15 +101,11 @@ Das System generiert automatisch zwei CSV-Dateien für detaillierte Metrik-Analy
 Nach dem Ausführen von Experimenten können Plots generiert werden:
 
 ```bash
-# Plots für Point Cloud Metriken (Deletion/Backscattering vs Visibility)
-# und Localization Metriken (APE/RPE vs Visibility) generieren
-python -m lfl.plot_metrics
-
-# Oder mit benutzerdefinierten Pfaden
-python -m lfl.plot_metrics --results_dir results --output_dir results/plots
+# Alle Plots generieren (distance-based, visibility-based, localization, EVO trajectories)
+python -m lfl.plot_metrics --run_name <run_name> --evo_plots
 ```
 
-Die Plots werden als PNG-Dateien in `results/plots/` gespeichert.
+Die Plots werden als PNG-Dateien in `results/plots/<run_name>/` gespeichert.
 
 ### Batch-Experimente mit dem Runner
 

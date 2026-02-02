@@ -31,7 +31,7 @@ from lfi.apply_fault_model import apply_fault_model
 
 
 class KITTIOdometryDataset:
-    def __init__(self, data_dir, sequence: str, fault_model: str, visibility: float = 0.1, rain_rate: float = 10.0, *_, **__):
+    def __init__(self, data_dir, sequence: str, fault_model: str, visibility: float = 0.1, rain_rate: float = 10.0, fog_metric: str = "distance", *_, **__):
         self.sequence_id = str(sequence).zfill(2)
         self.kitti_sequence_dir = os.path.join(data_dir, "sequences", self.sequence_id)
         self.velodyne_dir = os.path.join(self.kitti_sequence_dir, "velodyne/")
@@ -42,6 +42,7 @@ class KITTIOdometryDataset:
         self.fault_model = fault_model
         self.visibility = visibility
         self.rain_rate = rain_rate
+        self.fog_metric = fog_metric
 
         #NEW: Setup for data capture 
         results_root = Path(data_dir).parent / "results" / "latest"
@@ -85,7 +86,7 @@ class KITTIOdometryDataset:
         
         # Apply fault
         if self.fault_model != "None":
-            faulty_points = apply_fault_model(original_points.copy(), self.fault_model, self.visibility, self.rain_rate)
+            faulty_points = apply_fault_model(original_points.copy(), self.fault_model, self.visibility, self.rain_rate, self.fog_metric)
         else:
             faulty_points = original_points
         
