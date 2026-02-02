@@ -142,6 +142,27 @@ def run_evo(sequence, result_dir, visualize):
     return {"ape": ape_metrics, "rpe": rpe_metrics}
 
 
+def process_fog_only(args):
+    """Process fog model without KISS-ICP or EVO - metrics only."""
+    from kiss_icp.datasets.kitti import KITTIOdometryDataset
+    from tqdm import tqdm
+    
+    # Create dataset (fault model applied in read_point_cloud)
+    dataset = KITTIOdometryDataset(
+        data_dir=args.data_root,
+        sequence=args.sequence,
+        fault_model=args.fault_model,
+        visibility=args.visibility,
+        rain_rate=None,
+        fog_metric=getattr(args, 'fog_metric', 'distance'),
+    )
+    
+    # Process all scans (triggers fault model application)
+    print(f"Processing {len(dataset)} scans with fog model (V={args.visibility}m)...")
+    for idx in tqdm(range(len(dataset)), desc="Applying fog"):
+        _ = dataset[idx]  # Triggers read_point_cloud -> apply_fault_model
+    
+    return None  # No result_dir for fog-only mode
 
 
 def run_lfl(args):
@@ -150,6 +171,23 @@ def run_lfl(args):
     from lfi.apply_fault_model import reset_fault_stats, save_distance_stats
     reset_fault_stats()
 
+    # Fog-only mode: skip KISS-ICP and EVO entirely
+    if args.fault_model == "fog":
+        result_dir = process_fog_only(args)
+        
+        # Collect stats from fault model
+        from lfi.apply_fault_model import load_fault_stats
+        stats = load_fault_stats()
+        
+        return {
+            "sequence": args.sequence,
+            "fault_model": args.fault_model,
+            "visibility": args.visibility,
+            "fog_metric": getattr(args, 'fog_metric', 'distance'),
+            **stats,
+        }, None
+    
+    # Normal mode: run KISS-ICP + EVO
     result_dir = run_kiss_icp(
         sequence=args.sequence,
         data_root=args.data_root,

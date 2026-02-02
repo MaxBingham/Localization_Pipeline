@@ -3,7 +3,7 @@
 # Setup script for lidar-fault-localization
 # This script is designed to work on multiple Linux distributions
 
-set -e
+set -euo pipefail
 
 echo "Setting up lidar-fault-localization..."
 echo "======================================"
@@ -151,14 +151,19 @@ main() {
 
     # Activate virtual environment
     echo "Activating virtual environment..."
+    # shellcheck source=/dev/null
     source venv/bin/activate
 
     # Upgrade pip and install wheel
     echo "Upgrading pip..."
     pip install --upgrade pip wheel setuptools
 
-    # Install project in development mode
-    echo "Installing project dependencies..."
+    # Install pinned Python dependencies (includes MCAP/ROS2 support & viz stack)
+    echo "Installing Python requirements..."
+    pip install -r requirements.txt
+
+    # Install project in development mode (uses pyproject.toml)
+    echo "Installing lfl editable package..."
     pip install -e .
 
     # Setup KISS-ICP
@@ -168,6 +173,13 @@ main() {
         git clone https://github.com/PRBonn/kiss-icp.git external/kiss-icp
     else
         echo "KISS-ICP directory already exists"
+    fi
+
+    # Optional: pin KISS-ICP to a known commit for reproducibility
+    if [ -f "kiss_icp_modifications/.kiss_icp_commit" ]; then
+        KISS_COMMIT=$(cat kiss_icp_modifications/.kiss_icp_commit)
+        echo "Checking out KISS-ICP commit $KISS_COMMIT..."
+        (cd external/kiss-icp && git fetch --tags && git checkout "$KISS_COMMIT")
     fi
 
     # Check if modifications directory exists
@@ -187,11 +199,12 @@ main() {
         exit 1
     fi
 
-    # Install KISS-ICP
+    # Install KISS-ICP (editable)
     echo "Installing KISS-ICP..."
-    cd external/kiss-icp
-    pip install -e python
-    cd ../..
+    (cd external/kiss-icp && pip install -e python)
+
+    # Optional extras (uncomment if you need Open3D visualizer)
+    # pip install \"open3d>=0.18\"
 
     # Validate installation
     if validate_installation; then

@@ -46,6 +46,9 @@ class FaultStatsLogger:
             "backscattered_percent",
             "modified_points",
             "modified_percent",
+            "intensity_atten_mean",
+            "intensity_atten_median",
+            "intensity_atten_std",
         ]
 
         # Localization metrics CSV
@@ -128,6 +131,9 @@ class FaultStatsLogger:
             "backscattered_percent": f"{100 * stats.get('total_backscattered', 0) / total_points:.2f}",
             "modified_points": stats.get("total_modified", 0),
             "modified_percent": f"{100 * stats.get('total_modified', 0) / total_points:.2f}",
+            "intensity_atten_mean": f"{stats.get('intensity_atten_mean', 0.0):.4f}",
+            "intensity_atten_median": f"{stats.get('intensity_atten_median', 0.0):.4f}",
+            "intensity_atten_std": f"{stats.get('intensity_atten_std', 0.0):.4f}",
         })
 
         with open(self.pc_file, "a", newline="") as f:

@@ -54,10 +54,24 @@ def run_lfl_model(
         if result.returncode != 0:
             return False, result.stderr.strip() or "FAILED", None, None
 
-        stats = json.loads(result.stderr)
+        # Extract JSON from stderr (last line should be JSON)
+        stderr_lines = result.stderr.strip().split('\n')
+        json_line = stderr_lines[-1] if stderr_lines else ""
+        
+        try:
+            stats = json.loads(json_line)
+        except json.JSONDecodeError as e:
+            return False, f"JSON parse error: {str(e)}", None, None
+        
         # Print the captured stdout to show progress and metrics
         print(result.stdout)
-        return True, "ok", stats["stats"], stats["result_dir"]
+        
+        # Handle fog-only mode (result_dir is None)
+        result_dir = stats.get("result_dir")
+        if result_dir == "null" or result_dir is None:
+            result_dir = None
+        
+        return True, "ok", stats["stats"], result_dir
 
     except subprocess.TimeoutExpired:
         return False, "TIMEOUT (600s)", None, None
@@ -94,7 +108,13 @@ def main():
     else:
         run_name = f"{fault_model}_seq{seq_str}_{timestamp}"
 
-    logger = FaultStatsLogger("results", run_name=run_name)
+    # For fog-only mode, use intensity folder
+    if fault_model == "fog":
+        output_dir = Path("results/intensity")
+        output_dir.mkdir(parents=True, exist_ok=True)
+        logger = FaultStatsLogger(str(output_dir), run_name=run_name)
+    else:
+        logger = FaultStatsLogger("results", run_name=run_name)
 
     print(f"\n{'='*120}")
     print("  LIDAR FAULT LOCALIZATION RUNNER")
@@ -147,24 +167,35 @@ def main():
             if success:
                 print(f"    ✓ COMPLETED")
                 if run_stats:
-                    # Separate point cloud stats from localization metrics
-                    pc_stats = {k: v for k, v in run_stats.items() if k not in ["ape", "rpe", "distance_stats"]}
-                    evo_metrics = {k: v for k, v in run_stats.items() if k in ["ape", "rpe"]}
-                    
-                    logger.log_point_cloud_stats(
-                        sequence=sequence,
-                        fault_model=fault_model,
-                        visibility=visibility or 0,
-                        rain_rate=rain_rate or 0,
-                        stats=pc_stats,
-                    )
-                    logger.log_localization_stats(
-                        sequence=sequence,
-                        fault_model=fault_model,
-                        visibility=visibility or 0,
-                        rain_rate=rain_rate or 0,
-                        evo_metrics=evo_metrics,
-                    )
+                    # For fog-only mode, result_dir is None (no localization metrics)
+                    if result_dir is None:
+                        # Log only point cloud stats (intensity metrics)
+                        logger.log_point_cloud_stats(
+                            sequence=sequence,
+                            fault_model=fault_model,
+                            visibility=visibility or 0,
+                            rain_rate=rain_rate or 0,
+                            stats=run_stats,
+                        )
+                    else:
+                        # Normal mode: separate point cloud stats from localization metrics
+                        pc_stats = {k: v for k, v in run_stats.items() if k not in ["ape", "rpe", "distance_stats"]}
+                        evo_metrics = {k: v for k, v in run_stats.items() if k in ["ape", "rpe"]}
+                        
+                        logger.log_point_cloud_stats(
+                            sequence=sequence,
+                            fault_model=fault_model,
+                            visibility=visibility or 0,
+                            rain_rate=rain_rate or 0,
+                            stats=pc_stats,
+                        )
+                        logger.log_localization_stats(
+                            sequence=sequence,
+                            fault_model=fault_model,
+                            visibility=visibility or 0,
+                            rain_rate=rain_rate or 0,
+                            evo_metrics=evo_metrics,
+                        )
                     
                     # Log distance-binned statistics for fog
                     if fault_model == "fog" and visibility is not None:

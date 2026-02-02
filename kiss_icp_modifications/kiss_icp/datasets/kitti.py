@@ -80,11 +80,17 @@ class KITTIOdometryDataset:
         return Tr @ poses @ np.linalg.inv(Tr)
 
     def read_point_cloud(self, scan_file: str):
-        # Load original points
-        original_points = np.fromfile(scan_file, dtype=np.float32).reshape((-1, 4))[:, :3].astype(np.float64)
-        original_points = self.correct_kitti_scan(original_points)
+        # Load all 4 columns: x, y, z, intensity
+        raw = np.fromfile(scan_file, dtype=np.float32).reshape((-1, 4))
         
-        # Apply fault
+        # Apply KITTI correction to xyz only (correct_kitti_scan expects 3D)
+        xyz = raw[:, :3].astype(np.float64)
+        xyz_corrected = self.correct_kitti_scan(xyz)
+        
+        # Recombine corrected xyz with intensity column
+        original_points = np.column_stack([xyz_corrected, raw[:, 3].astype(np.float64)])
+        
+        # Apply fault model (now handles (N, 4) arrays)
         if self.fault_model != "None":
             faulty_points = apply_fault_model(original_points.copy(), self.fault_model, self.visibility, self.rain_rate, self.fog_metric)
         else:
@@ -99,7 +105,8 @@ class KITTIOdometryDataset:
         if scan_idx == len(self.scan_files) - 1:
             self.save_metrics_summary()
         
-        return faulty_points
+        # Return only xyz for backward compatibility with ICP (if needed later)
+        return faulty_points[:, :3]
 
     def compute_metrics(self, original_points, faulty_points, scan_idx):
         """
