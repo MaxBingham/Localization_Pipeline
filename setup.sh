@@ -158,6 +158,27 @@ main() {
     echo "Upgrading pip..."
     pip install --upgrade pip wheel setuptools
 
+    # Check Python minor version and compatibility for some pinned packages
+    echo "Checking Python compatibility for pinned packages..."
+    # Extract major and minor version as integers
+    PY_MAJOR=$("$PYTHON_CMD" -c 'import sys; print(sys.version_info.major)')
+    PY_MINOR=$("$PYTHON_CMD" -c 'import sys; print(sys.version_info.minor)')
+
+    # If Python < 3.11, patch requirements that require Python >=3.11 or unavailable versions
+    if [ "$PY_MAJOR" -lt 3 ] || { [ "$PY_MAJOR" -eq 3 ] && [ "$PY_MINOR" -lt 11 ]; }; then
+        echo "Detected Python < 3.11; applying compatibility fixes to requirements.txt"
+        # Backup original requirements
+        cp requirements.txt requirements.txt.bak || true
+
+        # Replace unavailable/newer mcap-ros2-support with a published compatible version
+        if grep -q "^mcap-ros2-support==" requirements.txt; then
+            echo "Patching mcap-ros2-support pin to a compatible published version (0.5.7)"
+            sed -i 's/^mcap-ros2-support==.*$/mcap-ros2-support==0.5.7/' requirements.txt
+        fi
+
+        # (Optional) Add other compatibility replacements here if needed in future
+    fi
+
     # Install pinned Python dependencies (includes MCAP/ROS2 support & viz stack)
     echo "Installing Python requirements..."
     pip install -r requirements.txt
