@@ -4,8 +4,8 @@ import sys
 import numpy as np
 import json
 from lfi.fault_models.dirt import apply_dirt
-from lfi.fault_models.FOG_Injector import FogSimulator
-from lfi.fault_models.RAIN_Injection import RainSimulator
+from lfi.fault_models.fog_injector import FogSimulator
+from lfi.fault_models.rain_injector import RainSimulator
 
 # Simulator cache
 _SIM_CACHE = {
@@ -40,18 +40,33 @@ def apply_fault_model(
     Apply a fault model to a LiDAR point cloud and update global statistics.
     
     Args:
-        points: (N, 4) array [x, y, z, intensity]
+        points: (N, 3) or (N, 4) array [x, y, z] or [x, y, z, intensity]
+                If 3 columns provided, intensity=0.5 is auto-added for processing
         faultmodel: Type of fault model ("fog", "rain", "dirt", "none")
         visibility: Visibility in meters (for fog)
         rain_rate: Rain rate in mm/h (for rain)
         fog_metric: Fog parameterization to use ("distance" or "chamfer")
+    
+    Returns:
+        Array with same shape as input (3 or 4 columns)
     """
 
     if faultmodel is None or str(faultmodel).lower() == "none":
         return points
 
-    if points.ndim != 2 or points.shape[1] != 4:
-        raise ValueError("points must have shape (N, 4) [x, y, z, intensity]")
+    # Validate input shape
+    if points.ndim != 2:
+        raise ValueError("points must be 2D array")
+    
+    # Handle 3-column input (auto-add intensity)
+    if points.shape[1] == 3:
+        intensity = np.full((points.shape[0], 1), 0.5, dtype=points.dtype)
+        points = np.hstack([points, intensity])
+        had_intensity = False
+    elif points.shape[1] == 4:
+        had_intensity = True
+    else:
+        raise ValueError(f"points must have 3 or 4 columns, got {points.shape[1]}")
 
     n_in = points.shape[0]
 
@@ -64,7 +79,8 @@ def apply_fault_model(
         _FAULT_STATS["total_deleted"] += n_in - result.shape[0]
         save_fault_stats()
 
-        return result
+        # Return same shape as input
+        return result if had_intensity else result[:, :3]
 
     # --- Fog ----------------------------------------------------------------
     if faultmodel == "fog":
@@ -88,7 +104,8 @@ def apply_fault_model(
             _FAULT_STATS["intensity_atten_std"] = sim.stats.get("intensity_atten_std", 0.0)
         save_fault_stats()
 
-        return result
+        # Return same shape as input
+        return result if had_intensity else result[:, :3]
 
     # --- Rain ---------------------------------------------------------------
     if faultmodel == "rain":
@@ -106,7 +123,8 @@ def apply_fault_model(
         _FAULT_STATS["total_modified"] += sim.stats.get("modified", 0)
         save_fault_stats()
 
-        return result
+        # Return same shape as input
+        return result if had_intensity else result[:, :3]
 
     raise ValueError(f"Unknown fault model: {faultmodel}")
 
