@@ -121,7 +121,10 @@ def run_lfl_model(
         if pbar:
             pbar.set_postfix_str(f"Running vis={visibility} rain={rain_rate}")
 
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        # Inherit current environment to ensure venv and PYTHONPATH are preserved
+        env = os.environ.copy()
+        
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=env)
 
         if result.returncode != 0:
             return False, result.stderr.strip() or "FAILED", None, None
