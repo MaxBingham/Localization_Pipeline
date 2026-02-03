@@ -28,7 +28,7 @@ dependencies = [
 [project.scripts]
 lfl_pipeline = "lfl.cli:main"
 lfa = "lfa.cli:main"
-lfl_plot = "lfl.plot_metrics:main"
+lfl_plot = "lfl.plot_metrics_comprehensive:main"
 
 [tool.setuptools]
 packages = ["lfl", "lfa", "lfi"]
