@@ -144,8 +144,17 @@ def run_evo(sequence, result_dir, visualize):
 
 def process_fog_only(args):
     """Process fog model without KISS-ICP or EVO - metrics only."""
-    from kiss_icp.datasets.kitti import KITTIOdometryDataset
+    import sys
+    from pathlib import Path
     from tqdm import tqdm
+    from lfi.apply_fault_model import save_fault_stats, save_distance_stats
+    
+    # Add kiss_icp_modifications to path
+    kiss_icp_path = Path(__file__).parent.parent.parent / "kiss_icp_modifications"
+    if str(kiss_icp_path) not in sys.path:
+        sys.path.insert(0, str(kiss_icp_path))
+    
+    from kiss_icp.datasets.kitti import KITTIOdometryDataset
     
     # Create dataset (fault model applied in read_point_cloud)
     dataset = KITTIOdometryDataset(
@@ -162,6 +171,14 @@ def process_fog_only(args):
     for idx in tqdm(range(len(dataset)), desc="Applying fog"):
         _ = dataset[idx]  # Triggers read_point_cloud -> apply_fault_model
     
+    # Save accumulated stats to file
+    save_fault_stats()
+    
+    # Save distance statistics for fog
+    if args.visibility is not None:
+        fog_metric = getattr(args, 'fog_metric', 'distance')
+        save_distance_stats(args.visibility, fog_metric)
+    
     return None  # No result_dir for fog-only mode
 
 
@@ -176,14 +193,16 @@ def run_lfl(args):
         result_dir = process_fog_only(args)
         
         # Collect stats from fault model
-        from lfi.apply_fault_model import load_fault_stats
+        from lfi.apply_fault_model import load_fault_stats, load_distance_stats
         stats = load_fault_stats()
+        distance_stats = load_distance_stats()
         
         return {
             "sequence": args.sequence,
             "fault_model": args.fault_model,
             "visibility": args.visibility,
             "fog_metric": getattr(args, 'fog_metric', 'distance'),
+            "distance_stats": distance_stats,
             **stats,
         }, None
     

@@ -100,17 +100,23 @@ validate_installation() {
         return 1
     }
 
-    # Check if KISS-ICP modifications are applied
-    if [ ! -f "external/kiss-icp/python/kiss_icp/datasets/kitti.py" ]; then
-        echo "Error: KISS-ICP not properly set up"
+    # Check if KISS-ICP is installed from kiss_icp_modifications
+    python -c "import kiss_icp" 2>/dev/null || {
+        echo "Error: KISS-ICP not properly installed"
         return 1
-    fi
+    }
+    
+    # Check if lfl package is installed
+    python -c "import lfl, lfi, lfa" 2>/dev/null || {
+        echo "Error: LFL package not properly installed"
+        return 1
+    }
 
-    # Check if modifications are present
-    if ! grep -q "fault_model" "external/kiss-icp/python/kiss_icp/datasets/kitti.py"; then
-        echo "Error: KISS-ICP modifications not applied"
+    # Check if modifications are present (should have fault_model parameter)
+    python -c "from kiss_icp.datasets.kitti import KITTIOdometryDataset; import inspect; sig = inspect.signature(KITTIOdometryDataset.__init__); assert 'fault_model' in sig.parameters" 2>/dev/null || {
+        echo "Error: KISS-ICP modifications not applied correctly"
         return 1
-    fi
+    }
 
     echo "✓ Installation validated successfully"
     return 0
@@ -187,22 +193,9 @@ main() {
     echo "Installing lfl editable package..."
     pip install -e .
 
-    # Setup KISS-ICP
-    echo "Setting up KISS-ICP..."
-    if [ ! -d "external/kiss-icp" ]; then
-        echo "Cloning KISS-ICP..."
-        git clone https://github.com/PRBonn/kiss-icp.git external/kiss-icp
-    else
-        echo "KISS-ICP directory already exists"
-    fi
-
-    # Optional: pin KISS-ICP to a known commit for reproducibility
-    if [ -f "kiss_icp_modifications/.kiss_icp_commit" ]; then
-        KISS_COMMIT=$(cat kiss_icp_modifications/.kiss_icp_commit)
-        echo "Checking out KISS-ICP commit $KISS_COMMIT..."
-        (cd external/kiss-icp && git fetch --tags && git checkout "$KISS_COMMIT")
-    fi
-
+    # Setup KISS-ICP using local modifications
+    echo "Setting up KISS-ICP from local modifications..."
+    
     # Check if modifications directory exists
     if [ ! -d "kiss_icp_modifications" ]; then
         echo "Error: kiss_icp_modifications directory not found"
@@ -210,19 +203,20 @@ main() {
         exit 1
     fi
 
-    # Apply modifications
-    echo "Applying KISS-ICP modifications..."
-    if [ -d "external/kiss-icp/python/kiss_icp" ]; then
-        cp -r kiss_icp_modifications/* external/kiss-icp/python/
-        echo "✓ Modifications applied"
+    # Create a .pth file to make kiss_icp_modifications discoverable
+    # This is a simple and reliable way to add it to sys.path without hardcoding
+    SITE_PACKAGES="venv/lib/python$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')/site-packages"
+    
+    if [ -d "$SITE_PACKAGES" ]; then
+        # Get absolute path to kiss_icp_modifications
+        KISS_ICP_PATH="$(cd kiss_icp_modifications && pwd)"
+        echo "$KISS_ICP_PATH" > "$SITE_PACKAGES/kiss_icp_modifications.pth"
+        echo "✓ Added kiss_icp_modifications to Python path"
     else
-        echo "Error: KISS-ICP python package not found"
-        exit 1
+        echo "Warning: Could not find site-packages directory"
     fi
-
-    # Install KISS-ICP (editable)
-    echo "Installing KISS-ICP..."
-    (cd external/kiss-icp && pip install -e python)
+    
+    echo "✓ KISS-ICP configured from kiss_icp_modifications/"
 
     # Optional extras (uncomment if you need Open3D visualizer)
     # pip install \"open3d>=0.18\"
@@ -232,6 +226,11 @@ main() {
         echo ""
         echo "🎉 Setup complete!"
         echo ""
+        echo "Installation Summary:"
+        echo "  - KISS-ICP installed from: kiss_icp_modifications/ (portable)"
+        echo "  - LFL package installed in editable mode"
+        echo "  - All dependencies installed"
+        echo ""
         echo "Next steps:"
         echo "1. Download KITTI dataset to data/kitti/"
         echo "   - Visit: http://www.cvlibs.net/datasets/kitti/eval_odometry.php"
@@ -239,8 +238,8 @@ main() {
         echo "   - Extract to data/kitti/"
         echo ""
         echo "2. Activate environment: source venv/bin/activate"
-        echo "3. Test installation: lfl_pipeline --help"
-        echo "4. Run example: lfl_pipeline --sequence 07"
+        echo "3. Test installation: python3 -m lfl.cli --help"
+        echo "4. Run example: python3 -m lfl.runner --fault_model fog --sequences 03"
         echo ""
         echo "For detailed instructions, see README.md"
     else
