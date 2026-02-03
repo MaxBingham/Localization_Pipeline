@@ -182,17 +182,16 @@ def main():
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     seq_str = "_".join(sequences)
     if fault_model == "fog":
-        run_name = f"{fault_model}_{fog_metric}_seq{seq_str}_{timestamp}"
+        run_name = f"fog_{fog_metric}_vis{args.fog_range[0]}-{args.fog_range[1]}_step{args.fog_range[2]}_{timestamp}"
     else:
-        run_name = f"{fault_model}_seq{seq_str}_{timestamp}"
+        run_name = f"rain_rate{args.rain_range[0]}-{args.rain_range[1]}_step{args.rain_range[2]}_{timestamp}"
 
-    # For fog-only mode, use intensity folder
-    if fault_model == "fog":
-        output_dir = Path("results/intensity")
-        output_dir.mkdir(parents=True, exist_ok=True)
-        logger = FaultStatsLogger(str(output_dir), run_name=run_name)
-    else:
-        logger = FaultStatsLogger("results", run_name=run_name)
+    # Create run directory: results/run_XXXX
+    run_dir = Path("results") / f"run_{run_name}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    
+    # Initialize logger with per-sequence directory structure
+    logger = FaultStatsLogger(str(run_dir))
 
     print(f"\n{'='*120}")
     print("  LIDAR FAULT LOCALIZATION RUNNER")
@@ -317,7 +316,7 @@ def main():
 
     print(f"{'='*120}\n")
     
-    # Generate plots if requested
+    # Generate plots if requested (per-sequence)
     if args.generate_plots != 'none':
         print(f"\n{'='*120}")
         print("  GENERATING PLOTS")
@@ -325,28 +324,30 @@ def main():
         print(f"  Format: {args.plot_format.upper()} @ {args.plot_dpi} DPI")
         print(f"{'='*120}\n")
         
-        if fault_model == "fog":
-            pc_csv = Path("results/intensity") / f"point_cloud_metrics_{run_name}.csv"
-            distance_csv = Path("results/intensity") / f"distance_metrics_{run_name}.csv"
-            plot_output_dir = Path("results/intensity/plots") / run_name
-        else:
-            pc_csv = Path("results") / f"point_cloud_metrics_{run_name}.csv"
-            distance_csv = Path("results") / f"distance_metrics_{run_name}.csv"
-            plot_output_dir = Path("results/plots") / run_name
-        
-        success, msg = generate_plots_after_run(
-            pc_csv=pc_csv,
-            distance_csv=distance_csv,
-            output_dir=plot_output_dir,
-            mode=args.generate_plots,
-            save_format=args.plot_format,
-            dpi=args.plot_dpi
-        )
-        
-        if success:
-            print(f"✓ {msg}")
-        else:
-            print(f"✗ {msg}")
+        for sequence in sequences:
+            seq_dir = logger.get_sequence_dir(sequence)
+            pc_csv = logger.get_point_cloud_file(sequence)
+            distance_csv = logger.get_distance_file(sequence)
+            plot_output_dir = seq_dir / "plots"
+            
+            # Only generate if CSVs exist
+            if not pc_csv.exists() or not distance_csv.exists():
+                print(f"  ⊘ Seq {sequence}: Metrics files not found, skipping plots")
+                continue
+            
+            success, msg = generate_plots_after_run(
+                pc_csv=pc_csv,
+                distance_csv=distance_csv,
+                output_dir=plot_output_dir,
+                mode=args.generate_plots,
+                save_format=args.plot_format,
+                dpi=args.plot_dpi
+            )
+            
+            if success:
+                print(f"  ✓ Seq {sequence}: {msg}")
+            else:
+                print(f"  ✗ Seq {sequence}: {msg}")
         
         print(f"{'='*120}\n")
 

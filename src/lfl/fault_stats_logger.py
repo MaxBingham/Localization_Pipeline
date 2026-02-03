@@ -7,34 +7,22 @@ import subprocess
 import numpy as np
 
 class FaultStatsLogger:
-    """Logger for fault injection stats with separate CSVs for point cloud and localization metrics."""
+    """Logger for fault injection stats organized per-sequence with separate CSVs."""
 
-    def __init__(self, results_dir: str = "results", run_name: str = None):
+    def __init__(self, run_dir: str = "results/run_default"):
         """
-        Initialize logger with optional run-specific naming.
+        Initialize logger with run-specific directory structure.
         
         Args:
-            results_dir: Base directory for results
-            run_name: Optional unique identifier for this run (e.g., "fog_chamfer_seq03_20260131_143022")
-                     If None, appends to default CSV files
+            run_dir: Base run directory (e.g., "results/run_fog_vis50-250_20260203_183045")
+                    Will create seq_XX subdirectories within this
         """
-        self.results_dir = Path(results_dir)
-        self.results_dir.mkdir(exist_ok=True)
-        self.run_name = run_name
-
-        # Generate filenames based on run_name
-        if run_name:
-            self.pc_file = self.results_dir / f"point_cloud_metrics_{run_name}.csv"
-            self.loc_file = self.results_dir / f"localization_metrics_{run_name}.csv"
-            self.dist_file = self.results_dir / f"distance_metrics_{run_name}.csv"
-        else:
-            self.pc_file = self.results_dir / "point_cloud_metrics.csv"
-            self.loc_file = self.results_dir / "localization_metrics.csv"
-            self.dist_file = self.results_dir / "distance_metrics.csv"
+        self.run_dir = Path(run_dir)
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        self._seq_dirs = {}  # Cache of sequence directories
 
         self.pc_fields = [
             "timestamp",
-            "sequence",
             "fault_model",
             "visibility",
             "rain_rate",
@@ -54,7 +42,6 @@ class FaultStatsLogger:
         # Localization metrics CSV
         self.loc_fields = [
             "timestamp",
-            "sequence",
             "fault_model",
             "visibility",
             "rain_rate",
@@ -71,7 +58,6 @@ class FaultStatsLogger:
         # Distance-binned metrics CSV
         self.dist_fields = [
             "timestamp",
-            "sequence",
             "fault_model",
             "visibility",
             "rain_rate",
@@ -87,24 +73,40 @@ class FaultStatsLogger:
             "backscattered_percent",
         ]
 
-        # Initialize CSVs if they don't exist
-        if not self.pc_file.exists():
-            with open(self.pc_file, "w", newline="") as f:
-                csv.DictWriter(f, fieldnames=self.pc_fields).writeheader()
+    def _ensure_sequence_dir(self, sequence: str) -> Path:
+        """Ensure sequence directory exists and cache it."""
+        if sequence not in self._seq_dirs:
+            seq_dir = self.run_dir / f"seq_{sequence}"
+            seq_dir.mkdir(parents=True, exist_ok=True)
+            self._seq_dirs[sequence] = seq_dir
+        return self._seq_dirs[sequence]
 
-        if not self.loc_file.exists():
-            with open(self.loc_file, "w", newline="") as f:
+    def _get_csv_files(self, sequence: str) -> tuple:
+        """Get CSV file paths for a sequence."""
+        seq_dir = self._ensure_sequence_dir(sequence)
+        pc_file = seq_dir / "point_cloud_metrics.csv"
+        loc_file = seq_dir / "localization_metrics.csv"
+        dist_file = seq_dir / "distance_metrics.csv"
+        
+        # Initialize CSVs if they don't exist
+        if not pc_file.exists():
+            with open(pc_file, "w", newline="") as f:
+                csv.DictWriter(f, fieldnames=self.pc_fields).writeheader()
+        
+        if not loc_file.exists():
+            with open(loc_file, "w", newline="") as f:
                 csv.DictWriter(f, fieldnames=self.loc_fields).writeheader()
         
-        if not self.dist_file.exists():
-            with open(self.dist_file, "w", newline="") as f:
+        if not dist_file.exists():
+            with open(dist_file, "w", newline="") as f:
                 csv.DictWriter(f, fieldnames=self.dist_fields).writeheader()
+        
+        return pc_file, loc_file, dist_file
 
-    def _get_base_row(self, sequence: str, fault_model: str, visibility: float, rain_rate: float) -> dict:
-        """Get common fields for both CSV types."""
+    def _get_base_row(self, fault_model: str, visibility: float, rain_rate: float) -> dict:
+        """Get common fields for both CSV types (removed sequence field)."""
         return {
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "sequence": sequence,
             "fault_model": fault_model,
             "visibility": visibility or 0,
             "rain_rate": rain_rate or 0,
@@ -118,10 +120,11 @@ class FaultStatsLogger:
         rain_rate: float,
         stats: dict,
     ):
-        """Write point cloud stats row."""
+        """Write point cloud stats row to sequence-specific CSV."""
+        pc_file, _, _ = self._get_csv_files(sequence)
         total_points = max(stats.get("total_points", 0), 1)  # avoid div/0
 
-        row = self._get_base_row(sequence, fault_model, visibility, rain_rate)
+        row = self._get_base_row(fault_model, visibility, rain_rate)
         row.update({
             "total_frames": stats.get("total_frames", 0),
             "total_points": stats.get("total_points", 0),
@@ -136,7 +139,7 @@ class FaultStatsLogger:
             "intensity_atten_std": f"{stats.get('intensity_atten_std', 0.0):.4f}",
         })
 
-        with open(self.pc_file, "a", newline="") as f:
+        with open(pc_file, "a", newline="") as f:
             csv.DictWriter(f, fieldnames=self.pc_fields).writerow(row)
 
     def log_localization_stats(
@@ -147,12 +150,13 @@ class FaultStatsLogger:
         rain_rate: float,
         evo_metrics: dict,
     ):
-        """Log localization metrics from EVO results."""
+        """Log localization metrics from EVO results to sequence-specific CSV."""
+        _, loc_file, _ = self._get_csv_files(sequence)
         try:
             ape_stats = evo_metrics.get("ape", {})
             rpe_stats = evo_metrics.get("rpe", {})
 
-            row = self._get_base_row(sequence, fault_model, visibility, rain_rate)
+            row = self._get_base_row(fault_model, visibility, rain_rate)
             row.update({
                 "ape_rmse": ape_stats.get("rmse", 0),
                 "ape_mean": ape_stats.get("mean", 0),
@@ -164,11 +168,11 @@ class FaultStatsLogger:
                 "rpe_std": rpe_stats.get("std", 0),
             })
 
-            with open(self.loc_file, "a", newline="") as f:
+            with open(loc_file, "a", newline="") as f:
                 csv.DictWriter(f, fieldnames=self.loc_fields).writerow(row)
 
         except Exception as e:
-            print(f"Warning: Could not log localization metrics: {e}")
+            print(f"Warning: Could not log localization metrics for seq {sequence}: {e}")
     
     def log_distance_stats(
         self,
@@ -178,7 +182,7 @@ class FaultStatsLogger:
         rain_rate: float,
         distance_stats: list,
     ):
-        """Log distance-binned statistics.
+        """Log distance-binned statistics to sequence-specific CSV.
         
         Args:
             distance_stats: List of dicts with keys: distance_min, distance_max, distance_center,
@@ -187,7 +191,8 @@ class FaultStatsLogger:
         if not distance_stats:
             return
         
-        base_row = self._get_base_row(sequence, fault_model, visibility, rain_rate)
+        _, _, dist_file = self._get_csv_files(sequence)
+        base_row = self._get_base_row(fault_model, visibility, rain_rate)
         
         for stat in distance_stats:
             row = base_row.copy()
@@ -204,14 +209,28 @@ class FaultStatsLogger:
                 "backscattered_percent": f"{stat['backscattered_percent']:.2f}",
             })
             
-            with open(self.dist_file, "a", newline="") as f:
+            with open(dist_file, "a", newline="") as f:
                 csv.DictWriter(f, fieldnames=self.dist_fields).writerow(row)
 
-    def get_point_cloud_file(self) -> Path:
-        return self.pc_file
+    def get_point_cloud_file(self, sequence: str) -> Path:
+        """Get point cloud metrics CSV path for a sequence."""
+        pc_file, _, _ = self._get_csv_files(sequence)
+        return pc_file
 
-    def get_localization_file(self) -> Path:
-        return self.loc_file
+    def get_localization_file(self, sequence: str) -> Path:
+        """Get localization metrics CSV path for a sequence."""
+        _, loc_file, _ = self._get_csv_files(sequence)
+        return loc_file
     
-    def get_distance_file(self) -> Path:
-        return self.dist_file
+    def get_distance_file(self, sequence: str) -> Path:
+        """Get distance metrics CSV path for a sequence."""
+        _, _, dist_file = self._get_csv_files(sequence)
+        return dist_file
+    
+    def get_sequence_dir(self, sequence: str) -> Path:
+        """Get the directory for a specific sequence."""
+        return self._ensure_sequence_dir(sequence)
+    
+    def get_run_dir(self) -> Path:
+        """Get the root run directory."""
+        return self.run_dir
