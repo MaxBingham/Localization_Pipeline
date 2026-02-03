@@ -7,8 +7,80 @@ import json
 from pathlib import Path
 from tqdm import tqdm
 import sys
+from typing import Optional, Tuple
 from lfl.fault_stats_logger import FaultStatsLogger
 from lfi.apply_fault_model import save_fault_stats, reset_fault_stats, load_fault_stats
+
+
+def generate_plots_after_run(
+    pc_csv,
+    distance_csv,
+    output_dir,
+    mode='comprehensive',
+    save_format='png',
+    dpi=300,
+    pbar=None,
+):
+    """
+    Generate plots after runner completes.
+    
+    Args:
+        pc_csv: Path to point_cloud_metrics CSV
+        distance_csv: Path to distance_metrics CSV
+        output_dir: Output directory for plots
+        mode: 'comprehensive', 'minimal', or 'none' (skip)
+        save_format: 'png', 'pdf', or 'svg'
+        dpi: Resolution
+        pbar: Optional progress bar to update
+    
+    Returns:
+        (success: bool, message: str)
+    """
+    if mode == 'none':
+        return True, "Plot generation skipped"
+    
+    if not pc_csv.exists():
+        return False, f"Point cloud metrics CSV not found: {pc_csv}"
+    
+    if not distance_csv.exists():
+        return False, f"Distance metrics CSV not found: {distance_csv}"
+    
+    try:
+        # Import here to avoid circular imports
+        from lfl.plot_metrics_comprehensive import (
+            generate_comprehensive_plots,
+            generate_minimal_report_plots
+        )
+        
+        output_dir.mkdir(parents=True, exist_ok=True)
+        
+        if mode == 'comprehensive':
+            generate_comprehensive_plots(
+                pc_csv=pc_csv,
+                distance_csv=distance_csv,
+                output_dir=output_dir,
+                visibility_filter=None,
+                sequence_filter=None,
+                save_format=save_format,
+                dpi=dpi
+            )
+            return True, f"Comprehensive plots saved to {output_dir}"
+        
+        elif mode == 'minimal':
+            generate_minimal_report_plots(
+                pc_csv=pc_csv,
+                distance_csv=distance_csv,
+                output_dir=output_dir,
+                save_format=save_format,
+                dpi=dpi
+            )
+            return True, f"Minimal report plots saved to {output_dir}"
+        
+        else:
+            return False, f"Unknown plot mode: {mode}"
+    
+    except Exception as e:
+        return False, f"Plot generation failed: {str(e)}"
 
 def run_lfl_model(
     sequence: str,
@@ -23,7 +95,7 @@ def run_lfl_model(
     """Run one LFL experiment and return (ok, message, stats_dict)."""
 
     cmd = [
-        "python",
+        sys.executable,
         "-m",
         "lfl.cli",
         "--sequence",
@@ -87,9 +159,12 @@ def main():
     parser.add_argument("--sequences", nargs="+", default=None, help="List of sequences (overrides --sequence)")
     parser.add_argument("--data_root", default="data/kitti", help="Root directory of KITTI data")
     parser.add_argument("--visualize", action="store_true", help="Enable visualization")
-    parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 100], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
+    parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 20], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
     parser.add_argument("--rain_range", nargs=3, type=int, default=[10, 101, 10], metavar=('START', 'END', 'STEP'), help="Rain rate range: start end step (default: 10 101 10)")
     parser.add_argument("--fog_metric", type=str, choices=["distance", "chamfer"], default="distance", help="Fog parameterization metric (default: distance)")
+    parser.add_argument("--generate_plots", choices=["comprehensive", "minimal", "none"], default="comprehensive", help="Generate plots after run completes (default: comprehensive)")
+    parser.add_argument("--plot_format", choices=["png", "pdf", "svg"], default="png", help="Plot output format (default: png)")
+    parser.add_argument("--plot_dpi", type=int, default=300, help="Plot resolution in DPI (default: 300)")
 
     args = parser.parse_args()
 
@@ -238,6 +313,39 @@ def main():
             print(f"    • {error}")
 
     print(f"{'='*120}\n")
+    
+    # Generate plots if requested
+    if args.generate_plots != 'none':
+        print(f"\n{'='*120}")
+        print("  GENERATING PLOTS")
+        print(f"  Mode: {args.generate_plots.upper()}")
+        print(f"  Format: {args.plot_format.upper()} @ {args.plot_dpi} DPI")
+        print(f"{'='*120}\n")
+        
+        if fault_model == "fog":
+            pc_csv = Path("results/intensity") / f"point_cloud_metrics_{run_name}.csv"
+            distance_csv = Path("results/intensity") / f"distance_metrics_{run_name}.csv"
+            plot_output_dir = Path("results/intensity/plots") / run_name
+        else:
+            pc_csv = Path("results") / f"point_cloud_metrics_{run_name}.csv"
+            distance_csv = Path("results") / f"distance_metrics_{run_name}.csv"
+            plot_output_dir = Path("results/plots") / run_name
+        
+        success, msg = generate_plots_after_run(
+            pc_csv=pc_csv,
+            distance_csv=distance_csv,
+            output_dir=plot_output_dir,
+            mode=args.generate_plots,
+            save_format=args.plot_format,
+            dpi=args.plot_dpi
+        )
+        
+        if success:
+            print(f"✓ {msg}")
+        else:
+            print(f"✗ {msg}")
+        
+        print(f"{'='*120}\n")
 
 if __name__ == "__main__":
     main()
