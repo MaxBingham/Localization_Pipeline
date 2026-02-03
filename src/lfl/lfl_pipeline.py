@@ -82,14 +82,21 @@ def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_r
     env['kiss_icp_out_dir'] = str(Path(__file__).parent.parent.parent / "results")
 
     # Silence verbose pipeline output to avoid filling parent buffers; keep stderr for debugging.
-    subprocess.run(
+    result = subprocess.run(
         cmd,
-        check=True,
         cwd=Path(__file__).parent.parent.parent / "external" / "kiss-icp" / "config",
         env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
+        text=True,
     )
+    
+    if result.returncode != 0:
+        print(f"ERROR: kiss_icp_pipeline failed with exit code {result.returncode}")
+        if result.stderr:
+            print("STDERR output:")
+            print(result.stderr)
+        raise subprocess.CalledProcessError(result.returncode, cmd)
 
     # latest → actual folder produced by kiss-icp
     results_root = Path(__file__).parent.parent.parent / "results"

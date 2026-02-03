@@ -161,6 +161,10 @@ main() {
     echo "Installing project dependencies..."
     pip install -e .
 
+    # Install CMake 3.24+ for KISS-ICP build
+    echo "Installing CMake 3.24+..."
+    pip install --upgrade "cmake>=3.24"
+
     # Setup KISS-ICP
     echo "Setting up KISS-ICP..."
     if [ ! -d "external/kiss-icp" ]; then
@@ -189,8 +193,12 @@ main() {
 
     # Install KISS-ICP
     echo "Installing KISS-ICP..."
+    # Install build dependencies first
+    pip install scikit-build-core pybind11
+    # Use --no-build-isolation so venv cmake is found during build
+    export PATH="$(pwd)/venv/bin:$PATH"
     cd external/kiss-icp
-    pip install -e python
+    pip install --no-build-isolation -e python
     cd ../..
 
     # Validate installation
