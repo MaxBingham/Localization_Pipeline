@@ -200,8 +200,7 @@ def main():
     if fault_model == "fog":
         print(f"  Fog Metric: {fog_metric}")
     print(f"  Run Name: {run_name}")
-    print(f"  Point Cloud Metrics: {logger.get_point_cloud_file()}")
-    print(f"  Localization Metrics: {logger.get_localization_file()}")
+    print(f"  Run Directory: {run_dir}")
     print(f"{'='*120}\n")
 
     if fault_model == "fog":
