@@ -1,0 +1,19 @@
+# Example keyframes for MCAP validation
+# Generated manually by inspecting landmark features
+
+keyframes:
+  - clean_idx: 50
+    fog_idx: 42
+    label: highway_entrance
+
+  - clean_idx: 120
+    fog_idx: 100
+    label: bridge_overpass
+
+  - clean_idx: 200
+    fog_idx: 168
+    label: road_curve
+
+  - clean_idx: 280
+    fog_idx: 235
+    label: exit_ramp
