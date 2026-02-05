@@ -204,7 +204,21 @@ Examples:
         # Check for keyframes
         if args.keyframes and args.keyframes.exists():
             print("\nLoading keyframes for geometric comparison...")
-            keyframe_sequences = load_keyframes(args.keyframes, len(clean_frames), len(real_frames))
+            keyframe_sequences, alignment_info = load_keyframes(args.keyframes, clean_frames, real_frames)
+            
+            # Save alignment report if timestamp mode was used
+            if alignment_info is not None:
+                alignment_path = output_dir / 'time_alignment_report.txt'
+                with open(alignment_path, 'w') as f:
+                    f.write("TIME ALIGNMENT REPORT\n")
+                    f.write("=" * 70 + "\n\n")
+                    f.write(f"Mean time offset: {alignment_info['mean_offset']:.3f}s\n")
+                    f.write(f"Std deviation: {alignment_info['std_offset']:.3f}s\n")
+                    f.write(f"Max deviation: {alignment_info['max_deviation']:.3f}s\n\n")
+                    f.write("Individual landmarks:\n")
+                    for label, offset, clean_t, fog_t in alignment_info['offsets']:
+                        f.write(f"  {label}: clean={clean_t:.3f}s, fog={fog_t:.3f}s, offset={offset:.3f}s\n")
+                print(f"✓ Saved: {alignment_path.name}")
             
             # Track all results
             all_frame_results = []  # Detailed per-frame results

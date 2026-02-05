@@ -1,6 +1,24 @@
 """
 Helper tool for interactive keyframe selection from MCAP files.
 
+⚠️ DEPRECATED: This interactive GUI tool is no longer needed for timestamp-based selection.
+
+RECOMMENDED WORKFLOW:
+1. Manually identify matching landmarks in your MCAP files (e.g., via rosbag play or visualization tools)
+2. Note the timestamp when each landmark appears in BOTH the clean and fog recordings
+3. Create a keyframes.yaml file with timestamp pairs:
+   
+   keyframes:
+     - clean_time: 8.129      # Time when landmark visible in clean MCAP
+       fog_time: 28.376       # Time when same landmark visible in fog MCAP
+       label: highway_entrance
+   
+   See keyframes_example.yaml for complete format
+
+4. Run validation pipeline with the timestamp-based keyframes.yaml
+
+This GUI tool can still be used for legacy index-based selection if needed.
+
 Displays synchronized bird's-eye views and allows user to pick matching landmarks.
 """
 

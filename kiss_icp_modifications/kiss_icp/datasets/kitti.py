@@ -83,15 +83,29 @@ class KITTIOdometryDataset:
         return Tr @ poses @ np.linalg.inv(Tr)
 
     def read_point_cloud(self, scan_file: str):
-        # Load all 4 columns: x, y, z, intensity
-        raw = np.fromfile(scan_file, dtype=np.float32).reshape((-1, 4))
+        # KITTI binary format: 16 bytes per point
+        # Bytes 0-11: X, Y, Z (3 × float32 = 12 bytes)
+        # Byte 12: Unused
+        # Byte 13: Intensity (uint8, 0-255)
+        # Bytes 14-15: Padding or unused
+        
+        # Read as raw bytes
+        data = np.fromfile(scan_file, dtype=np.uint8)
+        n_points = len(data) // 16
+        data = data.reshape((n_points, 16))
+        
+        # Extract XYZ from bytes 0-11 (3 × float32)
+        xyz = np.frombuffer(data[:, :12].tobytes(), dtype=np.float32).reshape((-1, 3))
+        xyz = xyz.astype(np.float64)
+        
+        # Extract intensity from byte 13 and normalize to [0, 1]
+        intensity = data[:, 13].astype(np.float64) / 255.0
         
         # Apply KITTI correction to xyz only (correct_kitti_scan expects 3D)
-        xyz = raw[:, :3].astype(np.float64)
         xyz_corrected = self.correct_kitti_scan(xyz)
         
         # Recombine corrected xyz with intensity column
-        original_points = np.column_stack([xyz_corrected, raw[:, 3].astype(np.float64)])
+        original_points = np.column_stack([xyz_corrected, intensity])
         
         # Apply fault model (now handles (N, 4) arrays)
         if self.fault_model != "None":

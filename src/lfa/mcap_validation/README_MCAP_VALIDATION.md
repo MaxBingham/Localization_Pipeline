@@ -62,7 +62,58 @@ python -m lfa.mcap_validation.cli \
 
 ## Keyframe Configuration
 
-### Single Frame Pairs
+### 🆕 TIMESTAMP MODE (Recommended)
+Uses absolute timestamps from message headers for automatic frame matching.
+
+**Single Landmark:**
+```yaml
+keyframes:
+  - clean_time: 1770133074.999    # Absolute Unix timestamp
+    fog_time: 1769786269.539      # Absolute Unix timestamp
+    label: highway_entrance
+```
+
+**Time Window (10-second sequence):**
+```yaml
+keyframes:
+  - clean_time: [1770133074.999, 10.0]  # [reference_timestamp, window_duration]
+    fog_time: [1769786269.539, 10.0]    # Extracts ±5s around reference time
+    label: matched_10s_sequence
+```
+
+**Converting Relative to Absolute Timestamps:**
+
+If you identified landmarks using relative times (e.g., "8.129s from bag start"), convert to absolute:
+
+```python
+import sys; sys.path.insert(0, 'src')
+from lfa.mcap_validation.loader import McapLoader
+from pathlib import Path
+
+# Load your bag
+loader = McapLoader(Path("your_bag.mcap"), "/sensing/lidar/concatenated/pointcloud")
+frames = loader.load_all_frames()
+
+# Get first timestamp
+first_ts = frames[0]['timestamp']
+print(f"First timestamp: {first_ts:.3f}s")
+
+# Convert relative to absolute
+relative_time = 8.129  # Your identified time
+absolute_time = first_ts + relative_time
+print(f"Absolute timestamp at +{relative_time}s: {absolute_time:.3f}s")
+```
+
+**Example conversion:**
+- Clean bag starts at: `1770133066.870s`
+- Landmark at relative `8.129s` → absolute `1770133074.999s`
+- Fog bag starts at: `1769786241.163s`  
+- Landmark at relative `28.376s` → absolute `1769786269.539s`
+
+### Legacy: INDEX MODE
+Direct frame access by index (0-based).
+
+**Single Frame Pairs:**
 ```yaml
 keyframes:
   - clean_idx: 50
@@ -70,7 +121,7 @@ keyframes:
     label: highway_entrance
 ```
 
-### Frame Sequences
+**Frame Sequences:**
 ```yaml
 keyframes:
   - clean_idx: [5, 100]      # Range [start, end] inclusive
@@ -82,13 +133,14 @@ keyframes:
 - Single frames: Compute metrics once, output to both CSVs
 - Sequences: Compute per-frame metrics, then aggregate (mean, std, median, p25, p75, min, max)
 - Overlay generation: Single frames always generated, sequences sampled (first/last/every Nth)
+- Timestamp mode validates offset consistency across landmarks (warns if >0.1s drift)
 
 **Example:** `clean_idx: [5, 100]` and `fog_idx: [10, 105]` creates 96 frame pairs:
 - (5, 10), (6, 11), (7, 12), ..., (100, 105)
 - Each pair gets Chamfer/Hausdorff/intensity metrics
 - Statistics aggregated across all 96 pairs
 
-See [keyframes_example.yaml](../../../keyframes_example.yaml) for complete examples.
+See [keyframes_example.yaml](../../../keyframes_example.yaml) and [TIMESTAMP_KEYFRAMES_GUIDE.md](../../../TIMESTAMP_KEYFRAMES_GUIDE.md) for complete examples.
 
 ---
 
