@@ -1,10 +1,12 @@
-# Keyframes for Nebel_Validierung/Matche1 fog validation
-# Manually identified matching landmark at:
-#   Clean (reference): 8.129s relative → 1770133074.999s absolute
-#   Fog: 28.376s relative → 1769786269.539s absolute
+# Keyframes for matched fog sequence
+# Using absolute Unix epoch timestamps for precise temporal alignment
+#
+# Clean bag starts at: 1770133128.865s (unix epoch)
+# Fog bag starts at: 1769786317.409s (unix epoch)
+# Matched landmark: Clean 8.129s → Fog 28.376s (relative to bag starts)
 
 keyframes:
-  # Extract 10-second window centered on your matched landmark (using ABSOLUTE timestamps)
-  - clean_time: [1770133074.999, 10.0] # 8.129s from bag start
-    fog_time: [1769786269.539, 10.0] # 28.376s from bag start
-    label: nebel_matched_10s
+  # 10-second matched sequence starting from landmark
+  - clean_time: [1770133136.994, 10.0]
+    fog_time: [1769786345.785, 10.0]
+    label: nebel_matched_sequence

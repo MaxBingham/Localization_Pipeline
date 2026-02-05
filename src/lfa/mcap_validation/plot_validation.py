@@ -395,11 +395,146 @@ def plot_intensity_ratios(intensity_csv: Path, output_dir: Path,
     print(f"  ✓ Saved: {output_path.name}")
 
 
+def plot_individual_metrics(detailed_csv: Path, output_dir: Path,
+                           sequence_filter: Optional[str] = None,
+                           dpi: int = 150, fmt: str = 'png'):
+    """
+    Plot each metric individually for detailed comparison.
+    
+    Creates separate plots for:
+    - Chamfer distance (mean, median, p95)
+    - Hausdorff distance (max, p95)
+    - Intensity metrics (RMSE, MAE)
+    - Point count comparison
+    
+    Args:
+        detailed_csv: Path to keyframe_metrics_detailed.csv
+        output_dir: Output directory for plots
+        sequence_filter: Optional sequence label to filter
+        dpi: Figure DPI
+        fmt: Output format
+    """
+    print(f"\n{'='*70}")
+    print(f"INDIVIDUAL METRIC PLOTS")
+    print(f"{'='*70}")
+    
+    output_dir.mkdir(parents=True, exist_ok=True)
+    
+    # Read data
+    data = read_csv_to_dict_list(detailed_csv)
+    if not data:
+        print("⚠ No data found in CSV")
+        return
+    
+    # Group by sequence
+    sequences = defaultdict(list)
+    for row in data:
+        seq_label = row.get('sequence_label', 'unknown')
+        sequences[seq_label].append(row)
+    
+    # Filter sequences if requested
+    if sequence_filter:
+        if sequence_filter not in sequences:
+            print(f"⚠ Sequence '{sequence_filter}' not found. Available: {list(sequences.keys())}")
+            return
+        sequences = {sequence_filter: sequences[sequence_filter]}
+    
+    # Plot each sequence
+    for seq_label, seq_data in sequences.items():
+        if len(seq_data) < 2:
+            print(f"⚠ Sequence '{seq_label}' has only {len(seq_data)} frame(s), skipping")
+            continue
+        
+        print(f"\nPlotting individual metrics for: {seq_label} ({len(seq_data)} frames)")
+        
+        # Extract metrics
+        frame_indices = list(range(len(seq_data)))
+        
+        # --- Chamfer Distance Plot ---
+        fig, ax = plt.subplots(figsize=(10, 6))
+        chamfer_mean = [safe_float(r['chamfer_mean']) for r in seq_data]
+        chamfer_p50 = [safe_float(r['chamfer_p50']) for r in seq_data]
+        chamfer_p95 = [safe_float(r['chamfer_p95']) for r in seq_data]
+        
+        ax.plot(frame_indices, chamfer_mean, 'o-', label='Mean', linewidth=2, markersize=6)
+        ax.plot(frame_indices, chamfer_p50, 's-', label='Median (p50)', linewidth=2, markersize=6)
+        ax.plot(frame_indices, chamfer_p95, '^-', label='p95', linewidth=2, markersize=6)
+        ax.set_xlabel('Frame Index', fontsize=12)
+        ax.set_ylabel('Chamfer Distance (m)', fontsize=12)
+        ax.set_title(f'Chamfer Distance: {seq_label}', fontsize=14, fontweight='bold')
+        ax.legend(fontsize=10)
+        ax.grid(True, alpha=0.3)
+        
+        output_path = output_dir / f'chamfer_distance_{seq_label}.{fmt}'
+        plt.tight_layout()
+        plt.savefig(output_path, dpi=dpi, bbox_inches='tight')
+        plt.close()
+        print(f"  ✓ Saved: {output_path.name}")
+        
+        # --- Hausdorff Distance Plot ---
+        fig, ax = plt.subplots(figsize=(10, 6))
+        hausdorff_max = [safe_float(r['hausdorff_max']) for r in seq_data]
+        hausdorff_p95 = [safe_float(r['hausdorff_p95']) for r in seq_data]
+        
+        ax.plot(frame_indices, hausdorff_max, 'o-', label='Max', linewidth=2, markersize=6, color='red')
+        ax.plot(frame_indices, hausdorff_p95, 's-', label='p95', linewidth=2, markersize=6, color='orange')
+        ax.set_xlabel('Frame Index', fontsize=12)
+        ax.set_ylabel('Hausdorff Distance (m)', fontsize=12)
+        ax.set_title(f'Hausdorff Distance: {seq_label}', fontsize=14, fontweight='bold')
+        ax.legend(fontsize=10)
+        ax.grid(True, alpha=0.3)
+        
+        output_path = output_dir / f'hausdorff_distance_{seq_label}.{fmt}'
+        plt.tight_layout()
+        plt.savefig(output_path, dpi=dpi, bbox_inches='tight')
+        plt.close()
+        print(f"  ✓ Saved: {output_path.name}")
+        
+        # --- Intensity Metrics Plot ---
+        fig, ax = plt.subplots(figsize=(10, 6))
+        intensity_rmse = [safe_float(r['intensity_rmse']) for r in seq_data]
+        intensity_mae = [safe_float(r['intensity_mae']) for r in seq_data]
+        
+        ax.plot(frame_indices, intensity_rmse, 'o-', label='RMSE', linewidth=2, markersize=6, color='purple')
+        ax.plot(frame_indices, intensity_mae, 's-', label='MAE', linewidth=2, markersize=6, color='magenta')
+        ax.set_xlabel('Frame Index', fontsize=12)
+        ax.set_ylabel('Intensity Error', fontsize=12)
+        ax.set_title(f'Intensity Metrics: {seq_label}', fontsize=14, fontweight='bold')
+        ax.legend(fontsize=10)
+        ax.grid(True, alpha=0.3)
+        
+        output_path = output_dir / f'intensity_metrics_{seq_label}.{fmt}'
+        plt.tight_layout()
+        plt.savefig(output_path, dpi=dpi, bbox_inches='tight')
+        plt.close()
+        print(f"  ✓ Saved: {output_path.name}")
+        
+        # --- Point Count Comparison Plot ---
+        fig, ax = plt.subplots(figsize=(10, 6))
+        synth_n_points = [safe_float(r['synth_n_points']) for r in seq_data]
+        real_n_points = [safe_float(r['real_n_points']) for r in seq_data]
+        
+        ax.plot(frame_indices, synth_n_points, 'o-', label='Synthetic Fog', linewidth=2, markersize=6, color='blue')
+        ax.plot(frame_indices, real_n_points, 's-', label='Real Fog', linewidth=2, markersize=6, color='green')
+        ax.set_xlabel('Frame Index', fontsize=12)
+        ax.set_ylabel('Point Count', fontsize=12)
+        ax.set_title(f'Point Count Comparison: {seq_label}', fontsize=14, fontweight='bold')
+        ax.legend(fontsize=10)
+        ax.grid(True, alpha=0.3)
+        
+        output_path = output_dir / f'point_count_{seq_label}.{fmt}'
+        plt.tight_layout()
+        plt.savefig(output_path, dpi=dpi, bbox_inches='tight')
+        plt.close()
+        print(f"  ✓ Saved: {output_path.name}")
+
+
 def plot_all(input_dir: Path, output_dir: Path, dpi: int = 150, fmt: str = 'png'):
     """
     Generate all applicable plots for a validation run.
     
     Auto-detects available CSV files and generates appropriate plots.
+    Includes both combined multi-panel plots and individual metric plots.
     
     Args:
         input_dir: Directory containing validation output CSVs
@@ -424,13 +559,21 @@ def plot_all(input_dir: Path, output_dir: Path, dpi: int = 150, fmt: str = 'png'
     
     plots_generated = 0
     
-    # Temporal evolution (if detailed metrics exist)
+    # Temporal evolution (combined plot)
     if detailed_csv.exists():
         try:
             plot_temporal_evolution(detailed_csv, output_dir, dpi=dpi, fmt=fmt)
             plots_generated += 1
         except Exception as e:
             print(f"⚠ Error generating temporal evolution plot: {e}")
+    
+    # Individual metric plots
+    if detailed_csv.exists():
+        try:
+            plot_individual_metrics(detailed_csv, output_dir, dpi=dpi, fmt=fmt)
+            plots_generated += 4  # 4 individual plots
+        except Exception as e:
+            print(f"⚠ Error generating individual metric plots: {e}")
     
     # Sequence comparison (if summary exists)
     if summary_csv.exists():
