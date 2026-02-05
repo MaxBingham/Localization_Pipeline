@@ -15,7 +15,8 @@ from .metrics import (
     compute_chamfer_distance,
     compute_hausdorff_distance,
     compute_intensity_metrics,
-    normalize_intensity_median
+    normalize_intensity_median,
+    aggregate_sequence_metrics
 )
 from .aggregate import (
     compute_range_binned_statistics,
@@ -77,6 +78,8 @@ Examples:
     parser.add_argument('--save_synthetic', action='store_true',
                         help='Save synthetic fog MCAP (required for geometric metrics)')
     parser.add_argument('--keyframes', type=Path, help='YAML file with keyframe pairs')
+    parser.add_argument('--sample_frames', type=int, default=10,
+                        help='For sequences: generate overlays every N frames (0=disable)')
     
     args = parser.parse_args()
     
@@ -201,75 +204,143 @@ Examples:
         # Check for keyframes
         if args.keyframes and args.keyframes.exists():
             print("\nLoading keyframes for geometric comparison...")
-            keyframes = load_keyframes(args.keyframes, len(clean_frames), len(real_frames))
+            keyframe_sequences = load_keyframes(args.keyframes, len(clean_frames), len(real_frames))
             
-            # Compute keyframe metrics
-            keyframe_results = []
+            # Track all results
+            all_frame_results = []  # Detailed per-frame results
+            sequence_summary = []  # Aggregated stats per sequence
+            
             sanity_dir = output_dir / 'sanity_overlays'
             sanity_dir.mkdir(exist_ok=True)
             
-            for clean_idx, fog_idx, label in keyframes:
-                print(f"\nProcessing keyframe: {label}")
+            # Process each sequence
+            for seq in keyframe_sequences:
+                print(f"\nProcessing sequence: {seq.label}")
                 
-                # Get frames
-                clean_frame = clean_frames[clean_idx]
-                synth_frame = synth_frames[clean_idx]  # Same index as clean
-                real_frame = real_frames[fog_idx]
+                if seq.is_sequence:
+                    print(f"  Frame range: {len(seq.frame_pairs)} pairs")
                 
-                # Compute Chamfer distance (synth vs real)
-                chamfer = compute_chamfer_distance(synth_frame['xyz'], real_frame['xyz'], args.voxel_size)
+                # Process each frame pair in the sequence
+                sequence_results = []
                 
-                # Compute Hausdorff distance
-                hausdorff = compute_hausdorff_distance(synth_frame['xyz'], real_frame['xyz'], args.voxel_size)
+                for pair_idx, (clean_idx, fog_idx, pair_label) in enumerate(seq.frame_pairs):
+                    # Get frames
+                    clean_frame = clean_frames[clean_idx]
+                    synth_frame = synth_frames[clean_idx]  # Same index as clean
+                    real_frame = real_frames[fog_idx]
+                    
+                    # Compute metrics
+                    chamfer = compute_chamfer_distance(synth_frame['xyz'], real_frame['xyz'], args.voxel_size)
+                    hausdorff = compute_hausdorff_distance(synth_frame['xyz'], real_frame['xyz'], args.voxel_size)
+                    
+                    synth_intensity_norm = normalize_intensity_median(synth_frame['intensity'])
+                    real_intensity_norm = normalize_intensity_median(real_frame['intensity'])
+                    intensity_metrics = compute_intensity_metrics(synth_intensity_norm, real_intensity_norm)
+                    
+                    frame_result = {
+                        'sequence_label': seq.label,
+                        'pair_label': pair_label,
+                        'clean_idx': clean_idx,
+                        'fog_idx': fog_idx,
+                        **chamfer,
+                        **hausdorff,
+                        **intensity_metrics,
+                        'synth_n_points': len(synth_frame['xyz']),
+                        'real_n_points': len(real_frame['xyz'])
+                    }
+                    
+                    sequence_results.append(frame_result)
+                    all_frame_results.append(frame_result)
+                    
+                    # Generate overlays (sampled for sequences)
+                    should_generate_overlay = False
+                    if not seq.is_sequence:
+                        # Always generate for single frames
+                        should_generate_overlay = True
+                    elif args.sample_frames > 0:
+                        # Sample: first, last, or every Nth frame
+                        is_first = (pair_idx == 0)
+                        is_last = (pair_idx == len(seq.frame_pairs) - 1)
+                        is_sampled = (pair_idx % args.sample_frames == 0)
+                        should_generate_overlay = is_first or is_last or is_sampled
+                    
+                    if should_generate_overlay:
+                        # Create subdirectory for sequence overlays
+                        if seq.is_sequence:
+                            seq_overlay_dir = sanity_dir / seq.label
+                            seq_overlay_dir.mkdir(exist_ok=True)
+                        else:
+                            seq_overlay_dir = sanity_dir
+                        
+                        overlay_synth = seq_overlay_dir / f'{pair_label}_synth_vs_clean.png'
+                        generate_overlay_visualization(
+                            clean_frame['xyz'], synth_frame['xyz'],
+                            overlay_synth,
+                            f'Synthetic vs Clean: {pair_label}',
+                            args.voxel_size
+                        )
+                        
+                        overlay_real = seq_overlay_dir / f'{pair_label}_real_vs_clean.png'
+                        generate_overlay_visualization(
+                            clean_frame['xyz'], real_frame['xyz'],
+                            overlay_real,
+                            f'Real vs Clean: {pair_label}',
+                            args.voxel_size
+                        )
                 
-                # Normalize intensities and compare
-                synth_intensity_norm = normalize_intensity_median(synth_frame['intensity'])
-                real_intensity_norm = normalize_intensity_median(real_frame['intensity'])
-                
-                # For intensity comparison, we need same size - use histogram comparison via metrics
-                intensity_metrics = compute_intensity_metrics(synth_intensity_norm, real_intensity_norm)
-                
-                keyframe_results.append({
-                    'label': label,
-                    'clean_idx': clean_idx,
-                    'fog_idx': fog_idx,
-                    **chamfer,
-                    **hausdorff,
-                    **intensity_metrics,
-                    'synth_n_points': len(synth_frame['xyz']),
-                    'real_n_points': len(real_frame['xyz'])
-                })
-                
-                # Generate sanity check overlays
-                overlay_synth = sanity_dir / f'{label}_synth_vs_clean.png'
-                generate_overlay_visualization(
-                    clean_frame['xyz'], synth_frame['xyz'],
-                    overlay_synth,
-                    f'Synthetic Fog vs Clean: {label}',
-                    args.voxel_size
-                )
-                
-                overlay_real = sanity_dir / f'{label}_real_vs_clean.png'
-                generate_overlay_visualization(
-                    clean_frame['xyz'], real_frame['xyz'],
-                    overlay_real,
-                    f'Real Fog vs Clean: {label}',
-                    args.voxel_size
-                )
+                # Aggregate metrics for this sequence
+                if seq.is_sequence:
+                    aggregated = aggregate_sequence_metrics(sequence_results)
+                    aggregated['sequence_label'] = seq.label
+                    aggregated['is_sequence'] = True
+                    sequence_summary.append(aggregated)
+                    
+                    print(f"  ✓ Processed {len(sequence_results)} frame pairs")
+                    print(f"    Chamfer mean: {aggregated['chamfer_mean_mean']:.3f} ± {aggregated['chamfer_mean_std']:.3f} m")
+                    print(f"    Hausdorff p95: {aggregated['hausdorff_p95_mean']:.3f} ± {aggregated['hausdorff_p95_std']:.3f} m")
+                else:
+                    # Single frame - add to summary with same structure
+                    result = sequence_results[0]
+                    summary_entry = {
+                        'sequence_label': seq.label,
+                        'n_frames': 1,
+                        'is_sequence': False,
+                        # Copy single-frame metrics as both mean and value
+                        'chamfer_mean_mean': result['chamfer_mean'],
+                        'chamfer_p50_mean': result['chamfer_p50'],
+                        'chamfer_p95_mean': result['chamfer_p95'],
+                        'hausdorff_max_mean': result['hausdorff_max'],
+                        'hausdorff_p95_mean': result['hausdorff_p95'],
+                        'intensity_rmse_mean': result['intensity_rmse'],
+                        'intensity_mae_mean': result['intensity_mae'],
+                    }
+                    sequence_summary.append(summary_entry)
+                    print(f"  ✓ Processed single frame")
             
-            # Save keyframe metrics CSV
-            keyframe_csv_path = output_dir / 'keyframe_metrics.csv'
-            with open(keyframe_csv_path, 'w', newline='') as f:
+            # Save detailed per-frame CSV
+            detailed_csv_path = output_dir / 'keyframe_metrics_detailed.csv'
+            with open(detailed_csv_path, 'w', newline='') as f:
                 writer = csv.DictWriter(f, fieldnames=[
-                    'label', 'clean_idx', 'fog_idx',
+                    'sequence_label', 'pair_label', 'clean_idx', 'fog_idx',
                     'chamfer_mean', 'chamfer_p50', 'chamfer_p95',
                     'hausdorff_max', 'hausdorff_p95',
                     'intensity_rmse', 'intensity_mae',
                     'synth_n_points', 'real_n_points'
                 ])
                 writer.writeheader()
-                writer.writerows(keyframe_results)
-            print(f"\n✓ Saved: {keyframe_csv_path.name}")
+                writer.writerows(all_frame_results)
+            print(f"\n✓ Saved: {detailed_csv_path.name} ({len(all_frame_results)} frame pairs)")
+            
+            # Save sequence summary CSV
+            summary_csv_path = output_dir / 'keyframe_metrics_summary.csv'
+            with open(summary_csv_path, 'w', newline='') as f:
+                # Build fieldnames dynamically based on what's in the data
+                if sequence_summary:
+                    fieldnames = list(sequence_summary[0].keys())
+                    writer = csv.DictWriter(f, fieldnames=fieldnames)
+                    writer.writeheader()
+                    writer.writerows(sequence_summary)
+            print(f"✓ Saved: {summary_csv_path.name} ({len(sequence_summary)} sequences)")
             
             print("\n✅ STAGE 2 COMPLETE: Geometric metrics and sanity checks saved")
         else:
@@ -293,8 +364,12 @@ Examples:
     if args.save_synthetic:
         print(f"  - synthetic_fog.mcap (~{len(synth_frames)} frames)")
         if args.keyframes and args.keyframes.exists():
-            print(f"  - keyframe_metrics.csv (Chamfer/Hausdorff per landmark)")
-            print(f"  - sanity_overlays/*.png ({len(keyframes)*2} overlay images)")
+            print(f"  - keyframe_metrics_detailed.csv (per-frame Chamfer/Hausdorff)")
+            print(f"  - keyframe_metrics_summary.csv (aggregated stats per sequence)")
+            if args.sample_frames > 0:
+                print(f"  - sanity_overlays/ (sampled overlay images)")
+            else:
+                print(f"  - sanity_overlays/ (overlay images disabled)")
     print(f"{'='*70}\n")
 
 

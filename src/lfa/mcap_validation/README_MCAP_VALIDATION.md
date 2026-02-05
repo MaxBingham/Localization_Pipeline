@@ -6,6 +6,8 @@
 
 Successfully validated on Autobahn dataset (338 clean frames, 283 fog frames). All outputs generated correctly.
 
+**NEW:** Frame sequence support - compare ranges (e.g., clean frames 5-100 vs fog 10-105) with automatic aggregation.
+
 ---
 
 ## Quick Start
@@ -27,10 +29,17 @@ python -m lfa.mcap_validation.cli \
 
 ### Full Pipeline with Geometric Metrics
 ```bash
-# 1. Create keyframes manually (edit keyframes.yaml) or use picker tool:
-python -m lfa.mcap_validation.keyframe_picker \
-    --clean data/mcap/Autobahn_Reference_Ausfahrt.mcap \
-    --fog data/mcap/Autobahn_Foggy_Ausfahrt.mcap
+# 1. Create keyframes file with both single frames and sequences
+cat > keyframes.yaml << EOF
+keyframes:
+  - clean_idx: 50
+    fog_idx: 42
+    label: highway_entrance
+  
+  - clean_idx: [5, 100]      # Frame sequence (96 frames)
+    fog_idx: [10, 105]
+    label: highway_section_1
+EOF
 
 # 2. Run validation with geometric comparison
 python -m lfa.mcap_validation.cli \
@@ -39,14 +48,47 @@ python -m lfa.mcap_validation.cli \
     --visibility 100 \
     --save_synthetic \
     --keyframes keyframes.yaml \
+    --sample_frames 10 \
     --output results/validation/autobahn_v100
 ```
 
-**Output:** CSVs + Chamfer/Hausdorff metrics + 2D sanity check overlays  
+**Output:** CSVs (detailed + summary) + Chamfer/Hausdorff metrics + sampled 2D overlays  
 **Runtime:** ~45 seconds + keyframe processing  
 **Disk usage:** ~1.1 MB (CSV + PNG overlays)
 
 **Note:** MCAP writing currently disabled (placeholder created). Geometric metrics computed directly from in-memory synthetic frames.
+
+---
+
+## Keyframe Configuration
+
+### Single Frame Pairs
+```yaml
+keyframes:
+  - clean_idx: 50
+    fog_idx: 42
+    label: highway_entrance
+```
+
+### Frame Sequences
+```yaml
+keyframes:
+  - clean_idx: [5, 100]      # Range [start, end] inclusive
+    fog_idx: [10, 105]       # Must have same length as clean_idx
+    label: highway_section_1
+```
+
+**How it works:**
+- Single frames: Compute metrics once, output to both CSVs
+- Sequences: Compute per-frame metrics, then aggregate (mean, std, median, p25, p75, min, max)
+- Overlay generation: Single frames always generated, sequences sampled (first/last/every Nth)
+
+**Example:** `clean_idx: [5, 100]` and `fog_idx: [10, 105]` creates 96 frame pairs:
+- (5, 10), (6, 11), (7, 12), ..., (100, 105)
+- Each pair gets Chamfer/Hausdorff/intensity metrics
+- Statistics aggregated across all 96 pairs
+
+See [keyframes_example.yaml](../../../keyframes_example.yaml) for complete examples.
 
 ---
 
@@ -61,10 +103,11 @@ python -m lfa.mcap_validation.cli \
 
 2. **Stage 2 (Geometric)** — Conditional (requires `--save_synthetic` + `keyframes.yaml`)
    - Save synthetic fog MCAP (~1-2 GB)
-   - Load keyframe pairs (manually selected matching landmarks)
-   - Compute Chamfer/Hausdorff distances, intensity RMSE
-   - Generate 2D overlay sanity checks
-   - **Output:** synthetic_fog.mcap, keyframe_metrics.csv, sanity_overlays/*.png
+   - Load keyframe pairs/sequences (manually selected matching landmarks or ranges)
+   - Compute Chamfer/Hausdorff distances, intensity RMSE per frame
+   - Aggregate statistics for sequences (mean, std, median, percentiles)
+   - Generate 2D overlay sanity checks (sampled for sequences)
+   - **Output:** synthetic_fog.mcap, keyframe_metrics_detailed.csv, keyframe_metrics_summary.csv, sanity_overlays/
 
 ---
 
@@ -78,6 +121,8 @@ python -m lfa.mcap_validation.cli \
 | **Voxelization**        | 0.2m default (CLI: `--voxel_size`), centroid method    |
 | **Range Bins**          | 0-100m in 10m steps (hardcoded)                        |
 | **Metrics**             | Chamfer (mean/p50/p95), Hausdorff (max/p95), β, RMSE  |
+| **Sequence Aggregation**| Mean, std, median, p25, p75, min, max                  |
+| **Overlay Sampling**    | `--sample_frames N` (default 10, 0=disable)            |
 | **Error Handling**      | Abort on keyframe OOB or missing intensity             |
 
 ---
@@ -89,12 +134,36 @@ results/validation/autobahn_vis100_TIMESTAMP/
 ├── range_binned_metrics.csv           # Survival/deletion by distance
 ├── intensity_ratio_by_distance.csv    # I_fog / I_clean per bin
 ├── synthetic_fog.mcap                 # Placeholder (MCAP writing TODO)
-├── keyframe_metrics.csv               # Chamfer/Hausdorff per keyframe
+├── keyframe_metrics_detailed.csv      # All individual frame pairs
+├── keyframe_metrics_summary.csv       # Aggregated stats per sequence
 └── sanity_overlays/                   # 2D bird's-eye PNG overlays
     ├── highway_entrance_synth_vs_clean.png
     ├── highway_entrance_real_vs_clean.png
-    ├── bridge_overpass_synth_vs_clean.png
+    ├── highway_section_1/             # Subdirectory for sequences
+    │   ├── highway_section_1_frame_000_synth_vs_clean.png
+    │   ├── highway_section_1_frame_000_real_vs_clean.png
+    │   ├── highway_section_1_frame_010_synth_vs_clean.png  # Sampled
+    │   └── ...
     └── ...
+```
+
+### CSV Format Details
+
+**keyframe_metrics_detailed.csv** - All frame pairs (single + sequences):
+```csv
+sequence_label,pair_label,clean_idx,fog_idx,chamfer_mean,chamfer_p50,chamfer_p95,hausdorff_max,hausdorff_p95,intensity_rmse,intensity_mae,synth_n_points,real_n_points
+highway_entrance,highway_entrance,50,42,0.234,0.189,0.512,1.234,0.876,0.034,0.028,125847,98234
+highway_section_1,highway_section_1_frame_000,5,10,0.189,0.156,0.423,0.987,0.654,0.029,0.024,132456,105678
+highway_section_1,highway_section_1_frame_001,6,11,0.192,0.158,0.431,1.012,0.672,0.031,0.025,131234,104567
+...
+```
+
+**keyframe_metrics_summary.csv** - Aggregated stats per sequence:
+```csv
+sequence_label,n_frames,is_sequence,chamfer_mean_mean,chamfer_mean_std,chamfer_mean_median,chamfer_mean_p25,chamfer_mean_p75,chamfer_mean_min,chamfer_mean_max,...
+highway_entrance,1,False,0.234,,,,,,,,...
+highway_section_1,96,True,0.198,0.015,0.195,0.187,0.207,0.178,0.245,...
+tunnel_approach,51,True,0.312,0.028,0.308,0.291,0.329,0.267,0.389,...
 ```
 
 ### Example Results (Autobahn Dataset, V=100m)

@@ -1,7 +1,8 @@
 # Example keyframes for MCAP validation
-# Generated manually by inspecting landmark features
+# Supports both single frames and frame sequences
 
 keyframes:
+  # Single frame examples
   - clean_idx: 50
     fog_idx: 42
     label: highway_entrance
@@ -10,10 +11,32 @@ keyframes:
     fog_idx: 100
     label: bridge_overpass
 
-  - clean_idx: 200
-    fog_idx: 168
-    label: road_curve
+  # Frame sequence example (96 frame pairs: clean 5-100 vs fog 10-105)
+  # This will compute metrics on each pair and aggregate statistics
+  - clean_idx: [5, 100]
+    fog_idx: [10, 105]
+    label: highway_section_1
+
+  # Another sequence
+  - clean_idx: [150, 200]
+    fog_idx: [140, 190]
+    label: tunnel_approach
 
   - clean_idx: 280
     fog_idx: 235
     label: exit_ramp
+
+# How it works:
+# - Single frames: clean_idx and fog_idx are integers
+# - Sequences: clean_idx and fog_idx are [start, end] lists (inclusive)
+# - Sequences must have same length
+# - Per-frame metrics are computed, then aggregated (mean, std, median, p25, p75, min, max)
+
+# Output CSVs:
+# - keyframe_metrics_detailed.csv: All individual frame pairs
+# - keyframe_metrics_summary.csv: Aggregated statistics per sequence
+
+# Overlay generation (controlled by --sample_frames):
+# - Single frames: Always generated
+# - Sequences: First, last, and every Nth frame (default N=10)
+# - Use --sample_frames 0 to disable overlays

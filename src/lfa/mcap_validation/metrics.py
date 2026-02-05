@@ -2,7 +2,7 @@
 Geometric and intensity metrics computation.
 """
 
-from typing import Dict
+from typing import Dict, List
 import numpy as np
 from scipy.spatial import cKDTree
 from .voxelize import voxelize_points
@@ -133,3 +133,62 @@ def normalize_intensity_median(intensity: np.ndarray) -> np.ndarray:
         return np.zeros_like(intensity)
     
     return (intensity - median) / mad
+
+
+def aggregate_sequence_metrics(frame_results: List[Dict]) -> Dict:
+    """
+    Aggregate per-frame metrics across a sequence.
+    
+    Computes statistics (mean, std, median, p25, p75, min, max) for:
+    - Chamfer distances (mean, p50, p95)
+    - Hausdorff distances (max, p95)
+    - Intensity metrics (rmse, mae)
+    - Point counts
+    
+    Args:
+        frame_results: List of per-frame metric dicts with keys:
+            'chamfer_mean', 'chamfer_p50', 'chamfer_p95',
+            'hausdorff_max', 'hausdorff_p95',
+            'intensity_rmse', 'intensity_mae',
+            'synth_n_points', 'real_n_points'
+    
+    Returns:
+        Dict with aggregated statistics for each metric
+    """
+    if not frame_results:
+        return {}
+    
+    # Define metric keys to aggregate
+    metric_keys = [
+        'chamfer_mean', 'chamfer_p50', 'chamfer_p95',
+        'hausdorff_max', 'hausdorff_p95',
+        'intensity_rmse', 'intensity_mae',
+        'synth_n_points', 'real_n_points'
+    ]
+    
+    aggregated = {'n_frames': len(frame_results)}
+    
+    for key in metric_keys:
+        # Extract values (skip NaN)
+        values = [r[key] for r in frame_results if not np.isnan(r.get(key, np.nan))]
+        
+        if not values:
+            # All NaN - set stats to NaN
+            aggregated[f'{key}_mean'] = np.nan
+            aggregated[f'{key}_std'] = np.nan
+            aggregated[f'{key}_median'] = np.nan
+            aggregated[f'{key}_p25'] = np.nan
+            aggregated[f'{key}_p75'] = np.nan
+            aggregated[f'{key}_min'] = np.nan
+            aggregated[f'{key}_max'] = np.nan
+        else:
+            values = np.array(values)
+            aggregated[f'{key}_mean'] = float(np.mean(values))
+            aggregated[f'{key}_std'] = float(np.std(values))
+            aggregated[f'{key}_median'] = float(np.median(values))
+            aggregated[f'{key}_p25'] = float(np.percentile(values, 25))
+            aggregated[f'{key}_p75'] = float(np.percentile(values, 75))
+            aggregated[f'{key}_min'] = float(np.min(values))
+            aggregated[f'{key}_max'] = float(np.max(values))
+    
+    return aggregated
