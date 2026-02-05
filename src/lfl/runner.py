@@ -73,7 +73,7 @@ def main():
     parser.add_argument("--sequences", nargs="+", default=None, help="List of sequences (overrides --sequence)")
     parser.add_argument("--data_root", default="data/kitti", help="Root directory of KITTI data")
     parser.add_argument("--visualize", action="store_true", help="Enable visualization")
-    parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 300], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
+    parser.add_argument("--fog_range", nargs=3, type=int, default=[30, 251, 20], metavar=('START', 'END', 'STEP'), help="Fog visibility range: start end step (default: 40 251 200)")
     parser.add_argument("--rain_range", nargs=3, type=int, default=[10, 101, 10], metavar=('START', 'END', 'STEP'), help="Rain rate range: start end step (default: 10 101 10)")
     parser.add_argument("--fog_metric", type=str, choices=["distance", "chamfer"], default="distance", help="Fog parameterization metric (default: distance)")
 

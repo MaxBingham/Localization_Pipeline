@@ -9,6 +9,7 @@ data/results
 
 # Results directory (generated output)
 data/results
+results 
 
 # Virtual environments
 venv/
