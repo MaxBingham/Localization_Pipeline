@@ -24,6 +24,7 @@ from .aggregate import (
     compute_curve_similarity
 )
 from .sanity import generate_overlay_visualization
+from .plot_validation import plot_all
 
 
 def save_mcap_output(frames: list, output_path: Path, topic_name: str, reference_mcap: Path):
@@ -80,6 +81,14 @@ Examples:
     parser.add_argument('--keyframes', type=Path, help='YAML file with keyframe pairs')
     parser.add_argument('--sample_frames', type=int, default=10,
                         help='For sequences: generate overlays every N frames (0=disable)')
+    parser.add_argument('--no-sanity-checks', action='store_true',
+                        help='Disable overlay visualization generation (sanity checks)')
+    parser.add_argument('--generate-plots', action='store_true',
+                        help='Automatically generate all plots after validation')
+    parser.add_argument('--plot-format', type=str, default='png', choices=['png', 'pdf', 'svg'],
+                        help='Plot output format (default: png)')
+    parser.add_argument('--plot-dpi', type=int, default=150,
+                        help='Plot DPI resolution (default: 150)')
     
     args = parser.parse_args()
     
@@ -224,8 +233,10 @@ Examples:
             all_frame_results = []  # Detailed per-frame results
             sequence_summary = []  # Aggregated stats per sequence
             
-            sanity_dir = output_dir / 'sanity_overlays'
-            sanity_dir.mkdir(exist_ok=True)
+            # Create sanity check directory only if enabled
+            if not args.no_sanity_checks:
+                sanity_dir = output_dir / 'sanity_overlays'
+                sanity_dir.mkdir(exist_ok=True)
             
             # Process each sequence
             for seq in keyframe_sequences:
@@ -266,17 +277,18 @@ Examples:
                     sequence_results.append(frame_result)
                     all_frame_results.append(frame_result)
                     
-                    # Generate overlays (sampled for sequences)
+                    # Generate overlays (sampled for sequences) - skip if disabled
                     should_generate_overlay = False
-                    if not seq.is_sequence:
-                        # Always generate for single frames
-                        should_generate_overlay = True
-                    elif args.sample_frames > 0:
-                        # Sample: first, last, or every Nth frame
-                        is_first = (pair_idx == 0)
-                        is_last = (pair_idx == len(seq.frame_pairs) - 1)
-                        is_sampled = (pair_idx % args.sample_frames == 0)
-                        should_generate_overlay = is_first or is_last or is_sampled
+                    if not args.no_sanity_checks:
+                        if not seq.is_sequence:
+                            # Always generate for single frames
+                            should_generate_overlay = True
+                        elif args.sample_frames > 0:
+                            # Sample: first, last, or every Nth frame
+                            is_first = (pair_idx == 0)
+                            is_last = (pair_idx == len(seq.frame_pairs) - 1)
+                            is_sampled = (pair_idx % args.sample_frames == 0)
+                            should_generate_overlay = is_first or is_last or is_sampled
                     
                     if should_generate_overlay:
                         # Create subdirectory for sequence overlays
@@ -380,10 +392,27 @@ Examples:
         if args.keyframes and args.keyframes.exists():
             print(f"  - keyframe_metrics_detailed.csv (per-frame Chamfer/Hausdorff)")
             print(f"  - keyframe_metrics_summary.csv (aggregated stats per sequence)")
-            if args.sample_frames > 0:
+            if args.no_sanity_checks:
+                print(f"  - sanity_overlays/ (disabled via --no-sanity-checks)")
+            elif args.sample_frames > 0:
                 print(f"  - sanity_overlays/ (sampled overlay images)")
             else:
                 print(f"  - sanity_overlays/ (overlay images disabled)")
+    
+    # ========================================================================
+    # GENERATE PLOTS (if requested)
+    # ========================================================================
+    if args.generate_plots:
+        plots_dir = output_dir / 'plots'
+        print(f"\n{'='*70}")
+        print(f"  GENERATING PLOTS")
+        print(f"{'='*70}")
+        try:
+            plot_all(output_dir, plots_dir, dpi=args.plot_dpi, fmt=args.plot_format)
+            print(f"  - plots/ ({args.plot_format} format, {args.plot_dpi} DPI)")
+        except Exception as e:
+            print(f"⚠ Error generating plots: {e}")
+    
     print(f"{'='*70}\n")
 
 
