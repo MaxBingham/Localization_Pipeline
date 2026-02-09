@@ -77,10 +77,12 @@ class KITTIRawDataset:
         return self.read_point_cloud(self.scan_files[idx])
 
     def read_point_cloud(self, scan_file: str):
-        points = np.fromfile(scan_file, dtype=np.float32).reshape((-1, 4))[:, :3].astype(np.float64)
+        points = np.fromfile(scan_file, dtype=np.float32).reshape((-1, 4)).astype(np.float64)
         #  points = points[points[:, 2] > -2.9]  # Remove the annoying reflections
-        points = self.correct_kitti_scan(points)
-        return points, self.get_timestamps(points)
+        # Apply correction only to xyz, preserve intensity in column 3
+        xyz_corrected = self.correct_kitti_scan(points[:, :3])
+        points[:, :3] = xyz_corrected
+        return points, self.get_timestamps(points[:, :3])
 
     def get_linear_velocity(self, idx):
         packet = self.oxts[idx].packet
