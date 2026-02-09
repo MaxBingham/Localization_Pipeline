@@ -8,3 +8,7 @@ keyframes:
   - clean_time: [1770133074.999, 10.0] # 8.129s from bag start
     fog_time: [1769786269.539, 10.0] # 28.376s from bag start
     label: nebel_matched_10s
+
+
+#path: clean: /media/max/Linux Mint 21_3 Cinnamon 64-bit/NebelDaten/Nebel_Validierung/2026_02_03-15-33-44_perception_raw/mcap4
+#path: foggy: /media/max/Linux Mint 21_3 Cinnamon 64-bit/NebelDaten/Nebel_Autobahn_1/2026_01_30-15-14-00_perception_raw/mcap3
