@@ -9,7 +9,7 @@ data/results
 
 # Results directory (generated output)
 data/results/
-results/
+results/#
 
 # Generated metrics and plots
 *.csv
