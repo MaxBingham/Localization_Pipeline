@@ -5,14 +5,43 @@ __pycache__/
 # Packaging artifacts
 *.egg-info/
 build/
-data/results
+dist/
 
-# Results directory (generated output)
-data/results
+# Results directories (generated output)
+data/results/
+results/
+plots/
+
+# Large data files - MCAP recordings
+*.mcap
+data/mcap/*.mcap
+data/Validation_Sequence01/*.mcap
+
+# Generated CSVs and logs
+*.csv
+data/results/latest/
+**/faulty_scans_*/
+**/sanity_overlays/
+
+# Generated plots
+*.png
+*.pdf
+*.svg
 
 # Virtual environments
 venv/
 .env/
 .venv/
 .venv312/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
 
