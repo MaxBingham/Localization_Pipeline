@@ -114,4 +114,9 @@ class HeLiPRDataset:
         return (time - time.min()) / (time.max() - time.min())
 
     def read_point_cloud(self, data: np.ndarray) -> np.ndarray:
-        return data[:, :3]
+        # Extract xyz and intensity if available
+        xyz = data[:, :3]
+        if self.intensity_channel is not None and data.shape[1] > self.intensity_channel:
+            intensity = data[:, self.intensity_channel:self.intensity_channel+1]
+            return np.hstack([xyz, intensity])
+        return xyz

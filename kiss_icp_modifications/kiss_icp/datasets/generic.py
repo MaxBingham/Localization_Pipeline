@@ -78,7 +78,7 @@ class GenericDataset:
 
             class ReadKITTI:
                 def __call__(self, file):
-                    return np.fromfile(file, dtype=np.float32).reshape((-1, 4))[:, :3], np.array([])
+                    return np.fromfile(file, dtype=np.float32).reshape((-1, 4)), np.array([])
 
             return ReadKITTI()
 

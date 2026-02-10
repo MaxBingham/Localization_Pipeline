@@ -44,7 +44,7 @@ class MulranDataset:
         return self.read_point_cloud(self.scan_files[idx])
 
     def read_point_cloud(self, file_path: str):
-        points = np.fromfile(file_path, dtype=np.float32).reshape((-1, 4))[:, :3]
+        points = np.fromfile(file_path, dtype=np.float32).reshape((-1, 4))
         timestamps = self.get_timestamps()
         if points.shape[0] != timestamps.shape[0]:
             # MuRan has some broken point clouds, just fallback to no timestamps

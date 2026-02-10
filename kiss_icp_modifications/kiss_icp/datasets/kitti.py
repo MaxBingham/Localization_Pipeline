@@ -122,8 +122,8 @@ class KITTIOdometryDataset:
         if scan_idx == len(self.scan_files) - 1:
             self.save_metrics_summary()
         
-        # Return only xyz for backward compatibility with ICP (if needed later)
-        return faulty_points[:, :3]
+        # Return full (N, 4) array with intensity for fault model analysis
+        return faulty_points
 
     def compute_metrics(self, original_points, faulty_points, scan_idx):
         """

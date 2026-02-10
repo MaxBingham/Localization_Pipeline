@@ -43,8 +43,9 @@ class BoreasDataset:
         return self.read_point_cloud(self.scan_files[idx])
 
     def read_point_cloud(self, scan_file: str):
-        points = np.fromfile(scan_file, dtype=np.float32).reshape((-1, 6))[:, :3]
-        return points.astype(np.float64), self.get_timestamps(points)
+        # Boreas format: x, y, z, intensity, ring, time (6 columns)
+        points = np.fromfile(scan_file, dtype=np.float32).reshape((-1, 6))[:, :4]
+        return points.astype(np.float64), self.get_timestamps(points[:, :3])
 
     def load_poses(self, poses_file):
         data = np.loadtxt(poses_file, delimiter=",", skiprows=1)
