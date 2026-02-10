@@ -160,7 +160,7 @@ def run_evo(sequence, result_dir, visualize):
 def run_lfl(args):
     """Run one experiment and return stats dict."""
 
-    from lfi.apply_fault_model import reset_fault_stats, save_distance_stats
+    from lfi.apply_fault_model import reset_fault_stats
     reset_fault_stats()
 
     result_dir = run_kiss_icp(
@@ -172,11 +172,6 @@ def run_lfl(args):
         rain_rate=args.rain_rate,
         fog_metric=getattr(args, 'fog_metric', 'distance'),
     )
-    
-    # Save distance statistics for fog runs
-    if args.fault_model == "fog" and args.visibility is not None:
-        fog_metric = getattr(args, 'fog_metric', 'distance')
-        save_distance_stats(args.visibility, fog_metric)
 
     evo_metrics = run_evo(
         sequence=args.sequence,

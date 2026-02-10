@@ -40,7 +40,7 @@ def plot_distance_based_metrics(
     df = pd.read_csv(distance_csv)
     
     if sequence_filter:
-        df = df[df['sequence'] == sequence_filter]
+        df = df[df['sequence'] == int(sequence_filter)]
     
     if visibility_filter:
         df = df[df['visibility'].isin(visibility_filter)]
@@ -127,7 +127,7 @@ def plot_visibility_based_metrics(
     df = pd.read_csv(pc_csv)
     
     if sequence_filter:
-        df = df[df['sequence'] == sequence_filter]
+        df = df[df['sequence'] == int(sequence_filter)]
     
     # Sort by visibility
     df = df.sort_values('visibility')
@@ -205,7 +205,7 @@ def plot_localization_metrics(
     df = pd.read_csv(loc_csv)
     
     if sequence_filter:
-        df = df[df['sequence'] == sequence_filter]
+        df = df[df['sequence'] == int(sequence_filter)]
     
     df = df.sort_values('visibility')
     

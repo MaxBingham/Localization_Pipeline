@@ -8,8 +8,15 @@ build/
 data/results
 
 # Results directory (generated output)
-data/results
-results 
+data/results/
+results/
+
+# Generated metrics and plots
+*.csv
+results/plots/
+
+# Temporary stats files
+/tmp/lfi_*.json
 
 # Virtual environments
 venv/
@@ -17,3 +24,5 @@ venv/
 .venv/
 .venv312/
 
+# IDE
+.vscode/

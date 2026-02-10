@@ -150,18 +150,28 @@ def get_fog_simulator(visibility: float, fog_metric: str = "distance"):
     Returns:
         FogSimulator instance or None if not found in cache
     """
-    cache_key = (visibility, fog_metric)
+    cache_key = (float(visibility), str(fog_metric))  # Ensure consistent types
     return _SIM_CACHE["fog"].get(cache_key)
 
 
 def save_distance_stats(visibility: float, fog_metric: str = "distance") -> None:
     """Save distance statistics from fog simulator to file."""
-    sim = get_fog_simulator(visibility, fog_metric)
+    # Direct cache lookup with consistent types
+    cache_key = (float(visibility), str(fog_metric))
+    sim = _SIM_CACHE["fog"].get(cache_key)
+    
     if sim is not None:
         distance_stats = sim.get_distance_statistics()
-        _DISTANCE_STATS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with open(_DISTANCE_STATS_FILE, "w") as f:
-            json.dump(distance_stats, f, indent=2)
+        if distance_stats:  # Only save if non-empty
+            _DISTANCE_STATS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with open(_DISTANCE_STATS_FILE, "w") as f:
+                json.dump(distance_stats, f, indent=2)
+            print(f"  [DEBUG] Saved {len(distance_stats)} distance bins to {_DISTANCE_STATS_FILE}")
+        else:
+            print(f"  [DEBUG] No distance stats accumulated (empty dict)")
+    else:
+        print(f"  [DEBUG] ERROR: Fog simulator not found in cache for V={visibility}m, metric={fog_metric}")
+        print(f"  [DEBUG] Available cache keys: {list(_SIM_CACHE['fog'].keys())}")
 
 
 def load_distance_stats() -> list:

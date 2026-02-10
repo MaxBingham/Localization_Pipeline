@@ -23,7 +23,7 @@ def run_lfl_model(
     """Run one LFL experiment and return (ok, message, stats_dict)."""
 
     cmd = [
-        "python",
+        sys.executable,  # Use same Python interpreter as runner
         "-m",
         "lfl.cli",
         "--sequence",
