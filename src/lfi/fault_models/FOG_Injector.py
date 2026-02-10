@@ -151,30 +151,30 @@ class FogSimulator:
             self.stats["backscattered"] += n_back
 
         # --- 3) Add ranging error (radial-only) to remaining SURFACE returns (unmodified points)
-        surface_mask = ~modify_mask
-        n_surface = int(np.sum(surface_mask))
+        # surface_mask = ~modify_mask
+        # n_surface = int(np.sum(surface_mask))
 
-        if n_surface > 0:
+        # if n_surface > 0:
     
-            #Distance for surface points that are true returns
-            dist_surface = dist[surface_mask]
+        #     #Distance for surface points that are true returns
+        #     dist_surface = dist[surface_mask]
 
-            #Beer Lambert for attenuation 
-            A = np.exp(-2.0 * self.gamma * dist_surface)
+        #     #Beer Lambert for attenuation 
+        #     A = np.exp(-2.0 * self.gamma * dist_surface)
 
-            #Mean Range Bias
-            mu_bias = self.d_max * (1.0 - A)
+        #     #Mean Range Bias
+        #     mu_bias = self.d_max * (1.0 - A)
 
-            # Calculate sigma_jitter based on distance and visibility (distance-dependent ranging error)
+        #     # Calculate sigma_jitter based on distance and visibility (distance-dependent ranging error)
 
-            '''Test Physical Accurateness of sigma'''
-            sigma_jitter = 0.005 * (dist_surface / self.V)  # Base sigma scaled by distance/visibility ratio
+        #     '''Test Physical Accurateness of sigma'''
+        #     sigma_jitter = 0.005 * (dist_surface / self.V)  # Base sigma scaled by distance/visibility ratio
 
-            #stochastic jitter around bias
-            dr = self.rng.normal(loc=mu_bias, scale=sigma_jitter, size=n_surface)
+        #     #stochastic jitter around bias
+        #     dr = self.rng.normal(loc=mu_bias, scale=sigma_jitter, size=n_surface)
 
-            points[surface_mask] += dirs[surface_mask] * dr[:, None]
-            self.stats["error_added"] += n_surface
+        #     points[surface_mask] += dirs[surface_mask] * dr[:, None]
+        #     self.stats["error_added"] += n_surface
 
         # --- 4) Apply deletion once at the end
         out = points[~delete_mask].copy()

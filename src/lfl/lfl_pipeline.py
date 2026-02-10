@@ -86,16 +86,22 @@ def run_kiss_icp(sequence, data_root, visualize, fault_model, visibility, rain_r
         cmd,
         cwd=Path(__file__).parent.parent.parent / "external" / "kiss-icp" / "config",
         env=env,
-        stdout=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
     )
     
     if result.returncode != 0:
+        print(f"\n{'='*80}")
         print(f"ERROR: kiss_icp_pipeline failed with exit code {result.returncode}")
+        print(f"Command: {' '.join(cmd)}")
+        if result.stdout:
+            print("\nSTDOUT output:")
+            print(result.stdout)
         if result.stderr:
-            print("STDERR output:")
+            print("\nSTDERR output:")
             print(result.stderr)
+        print(f"{'='*80}\n")
         raise subprocess.CalledProcessError(result.returncode, cmd)
 
     # latest → actual folder produced by kiss-icp
