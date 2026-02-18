@@ -29,7 +29,7 @@ import matplotlib.pyplot as plt
 from matplotlib.widgets import Button, TextBox
 import yaml
 
-from lfa.mcap_validation.loader import McapLoader
+from lfa.mcap_validation.recording.loader import McapLoader
 
 
 class KeyframeSelector:

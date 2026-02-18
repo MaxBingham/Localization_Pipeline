@@ -8,23 +8,23 @@ from datetime import datetime
 import csv
 import numpy as np
 
-from .loader import McapLoader
-from .simulator import apply_fog_to_frames
-from .keyframes import load_keyframes
-from .metrics import (
+from .recording.loader import McapLoader
+from .analysis.simulator import apply_fog_to_frames
+from .recording.keyframes import load_keyframes
+from .analysis.metrics import (
     compute_chamfer_distance,
     compute_hausdorff_distance,
     compute_intensity_metrics,
     normalize_intensity_median,
     aggregate_sequence_metrics
 )
-from .aggregate import (
+from .analysis.aggregate import (
     compute_range_binned_statistics,
     fit_extinction_coefficient,
     compute_curve_similarity
 )
-from .sanity import generate_overlay_visualization
-from .plot_validation import plot_all
+from .analysis.sanity import generate_overlay_visualization
+from .analysis.plot_validation import plot_all
 
 
 def save_mcap_output(frames: list, output_path: Path, topic_name: str, reference_mcap: Path):
