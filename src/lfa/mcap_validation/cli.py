@@ -146,8 +146,9 @@ Examples:
     with open(aggregate_csv_path, 'w', newline='') as f:
         writer = csv.writer(f)
         writer.writerow(['Metric', 'Synthetic_Fog', 'Real_Fog'])
-        writer.writerow(['extinction_coefficient_beta', synth_beta['beta'], real_beta['beta']])
-        writer.writerow(['beta_r_squared', synth_beta['r_squared'], real_beta['r_squared']])
+        writer.writerow(['extinction_coefficient_alpha', synth_beta['alpha'], real_beta['alpha']])
+        writer.writerow(['visibility_est_m', synth_beta['visibility_est'], real_beta['visibility_est']])
+        writer.writerow(['alpha_r_squared', synth_beta['r_squared'], real_beta['r_squared']])
         writer.writerow(['survival_curve_rmse', curve_similarity['survival_rmse'], ''])
         writer.writerow(['survival_curve_mae', curve_similarity['survival_mae'], ''])
         writer.writerow(['survival_curve_correlation', curve_similarity['survival_correlation'], ''])
@@ -191,8 +192,8 @@ Examples:
                 range_stats['clean_intensity_mean'][i],
                 range_stats['synth_intensity_mean'][i],
                 range_stats['real_intensity_mean'][i],
-                range_stats['synth_intensity_ratio'][i],
-                range_stats['real_intensity_ratio'][i],
+                range_stats['synth_mean_I_ratio'][i],
+                range_stats['real_mean_I_ratio'][i],
             ])
     print(f"✓ Saved: {intensity_csv_path.name}")
     
