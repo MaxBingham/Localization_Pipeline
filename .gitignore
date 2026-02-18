@@ -6,6 +6,7 @@ __pycache__/
 *.egg-info/
 build/
 data/results
+data/mcap
 
 # Results directory (generated output)
 data/results/
