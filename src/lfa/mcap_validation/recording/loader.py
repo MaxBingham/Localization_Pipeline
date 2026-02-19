@@ -23,7 +23,7 @@ class McapLoader:
         
         Args:
             mcap_path: Path to MCAP file
-            topic_name: Exact topic name (no guessing)
+            topic_name: Exact topic name
             intensity_field_priority: Field names to try for intensity ['intensity', 'i', 'reflectivity']
         """
         self.mcap_path = Path(mcap_path)
@@ -86,15 +86,21 @@ class McapLoader:
                 print(f"  Fields: {field_names}")
                 break
     
-    def load_all_frames(self) -> List[Dict]:
+    def load_all_frames(self, max_frames: int = None, skip_seconds: float = 0.0) -> List[Dict]:
         """
-        Load all frames from MCAP.
-        
+        Load frames from MCAP, optionally skipping an initial time window and capping count.
+
+        Args:
+            max_frames: Maximum number of frames to return (None = all)
+            skip_seconds: Skip frames whose timestamp is within this many seconds
+                          of the first message timestamp (0 = no skip)
+
         Returns:
             List of dicts with keys: xyz (N,3), intensity (N,), timestamp (float)
         """
         frames = []
         invalid_intensity_count = 0
+        _first_ts = None  # will be set from the first message seen on the topic
         
         # PointField datatype to (struct format, byte size, numpy dtype)
         DTYPE_MAP = {
@@ -114,7 +120,16 @@ class McapLoader:
             for schema, channel, message, ros_msg in reader.iter_decoded_messages():
                 if channel.topic != self.topic_name:
                     continue
-                
+
+                # --- skip_seconds / max_frames filtering ---
+                msg_ts = message.log_time / 1e9
+                if _first_ts is None:
+                    _first_ts = msg_ts
+                if skip_seconds > 0.0 and (msg_ts - _first_ts) < skip_seconds:
+                    continue
+                if max_frames is not None and len(frames) >= max_frames:
+                    break
+
                 # Parse PointCloud2
                 field_map = {field.name: (field.offset, field.datatype) for field in ros_msg.fields}
                 point_step = ros_msg.point_step
@@ -166,8 +181,8 @@ class McapLoader:
                 xyz = xyz[valid_mask]
                 intensity = intensity[valid_mask]
                 
-                timestamp = message.log_time / 1e9  # nanoseconds to seconds
-                
+                timestamp = msg_ts
+
                 frames.append({
                     'xyz': xyz,
                     'intensity': intensity,

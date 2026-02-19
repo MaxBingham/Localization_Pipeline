@@ -7,23 +7,21 @@ __pycache__/
 build/
 dist/
 
-# Results directories (generated output)
-data/results/
+# Results and generated output
 results/
 plots/
+data/results/
 
-# Large data files - MCAP recordings
+# Large data files
 *.mcap
-data/mcap/*.mcap
-data/Validation_Sequence01/*.mcap
 
-# Generated CSVs and logs
+# Generated CSVs, logs, and lock files
 *.csv
-data/results/latest/
 **/faulty_scans_*/
 **/sanity_overlays/
+.~lock.*
 
-# Generated plots
+# Generated plots and figures
 *.png
 *.pdf
 *.svg
@@ -45,3 +43,13 @@ venv/
 .DS_Store
 Thumbs.db
 
+# Backup files
+*.bak
+*.backup
+
+# Design notes
+proposed_fixes.md
+
+# Matched sequence keyframe files (generated per-run, except matched1.yaml)
+matched[2-9].yaml
+matched[1-9][0-9].yaml

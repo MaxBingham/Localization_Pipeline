@@ -3,6 +3,7 @@ Main CLI entry point for MCAP validation pipeline.
 """
 
 import argparse
+import re
 from pathlib import Path
 from datetime import datetime
 import csv
@@ -24,7 +25,6 @@ from .analysis.aggregate import (
     compute_curve_similarity
 )
 from .analysis.sanity import generate_overlay_visualization
-from .analysis.plot_validation import plot_all
 
 
 def save_mcap_output(frames: list, output_path: Path, topic_name: str, reference_mcap: Path):
@@ -89,12 +89,28 @@ Examples:
                         help='Plot output format (default: png)')
     parser.add_argument('--plot-dpi', type=int, default=150,
                         help='Plot DPI resolution (default: 150)')
+    parser.add_argument('--skip_seconds_clean', type=float, default=0.0,
+                        help='Skip the first N seconds of the clean MCAP (default: 0)')
+    parser.add_argument('--skip_seconds_fog', type=float, default=0.0,
+                        help='Skip the first N seconds of the real fog MCAP (default: 0)')
+    parser.add_argument('--max_frames_clean', type=int, default=None,
+                        help='Maximum number of clean frames to load (default: all)')
+    parser.add_argument('--max_frames_fog', type=int, default=None,
+                        help='Maximum number of real fog frames to load (default: all)')
     
     args = parser.parse_args()
     
-    # Create output directory
+    # Derive match identifier from keyframes YAML filename (e.g. matched1.yaml → match1)
+    match_tag = None
+    if args.keyframes:
+        m = re.search(r'matched?(\d+)', args.keyframes.stem)
+        if m:
+            match_tag = f"match{m.group(1)}"
+
+    # Create output directory: <match_tag>_data_<timestamp> or <timestamp>
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-    output_dir = args.output / timestamp
+    dir_name = f"{match_tag}_data_{timestamp}" if match_tag else timestamp
+    output_dir = args.output / dir_name
     output_dir.mkdir(parents=True, exist_ok=True)
     
     print(f"\n{'='*70}")
@@ -107,6 +123,9 @@ Examples:
     print(f"Voxel size:      {args.voxel_size} m")
     print(f"Save synthetic:  {args.save_synthetic}")
     print(f"Keyframes:       {args.keyframes if args.keyframes else 'None (distributional only)'}")
+    if args.skip_seconds_clean or args.skip_seconds_fog or args.max_frames_clean or args.max_frames_fog:
+        print(f"Trim clean:      skip={args.skip_seconds_clean}s, max_frames={args.max_frames_clean}")
+        print(f"Trim fog:        skip={args.skip_seconds_fog}s, max_frames={args.max_frames_fog}")
     print(f"Output:          {output_dir}")
     print(f"{'='*70}\n")
     
@@ -120,7 +139,10 @@ Examples:
     # Load clean MCAP
     print("Loading clean reference MCAP...")
     clean_loader = McapLoader(args.clean, args.topic)
-    clean_frames = clean_loader.load_all_frames()
+    clean_frames = clean_loader.load_all_frames(
+        max_frames=args.max_frames_clean,
+        skip_seconds=args.skip_seconds_clean
+    )
     
     # Apply fog simulation
     synth_frames = apply_fog_to_frames(clean_frames, args.visibility, args.fog_metric)
@@ -128,7 +150,10 @@ Examples:
     # Load real fog MCAP
     print("\nLoading real fog MCAP...")
     real_loader = McapLoader(args.real_fog, args.topic)
-    real_frames = real_loader.load_all_frames()
+    real_frames = real_loader.load_all_frames(
+        max_frames=args.max_frames_fog,
+        skip_seconds=args.skip_seconds_fog
+    )
     
     # Compute range-binned statistics
     print("\nComputing distributional statistics...")
@@ -409,6 +434,7 @@ Examples:
         print(f"  GENERATING PLOTS")
         print(f"{'='*70}")
         try:
+            from .analysis.plot_validation import plot_all
             plot_all(output_dir, plots_dir, dpi=args.plot_dpi, fmt=args.plot_format)
             print(f"  - plots/ ({args.plot_format} format, {args.plot_dpi} DPI)")
         except Exception as e:
