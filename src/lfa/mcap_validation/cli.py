@@ -8,6 +8,7 @@ from pathlib import Path
 from datetime import datetime
 import csv
 import numpy as np
+import yaml
 
 from .recording.loader import McapLoader
 from .analysis.simulator import apply_fog_to_frames
@@ -67,8 +68,10 @@ Examples:
         """
     )
     
-    parser.add_argument('--clean', type=Path, required=True, help='Clean reference MCAP')
-    parser.add_argument('--real_fog', type=Path, required=True, help='Real fog MCAP')
+    parser.add_argument('--clean', type=Path, default=None,
+                        help='Clean reference MCAP (optional if paths defined in keyframes YAML)')
+    parser.add_argument('--real_fog', type=Path, default=None,
+                        help='Real fog MCAP (optional if paths defined in keyframes YAML)')
     parser.add_argument('--visibility', type=float, required=True, help='Visibility in meters')
     parser.add_argument('--output', type=Path, required=True, help='Output directory')
     parser.add_argument('--topic', type=str, default='/sensing/lidar/concatenated/pointcloud',
@@ -99,7 +102,26 @@ Examples:
                         help='Maximum number of real fog frames to load (default: all)')
     
     args = parser.parse_args()
-    
+
+    # Resolve --clean / --real_fog from keyframes YAML if not supplied on CLI
+    if args.keyframes and args.keyframes.exists() and (args.clean is None or args.real_fog is None):
+        with open(args.keyframes, 'r') as f:
+            kf_data = yaml.safe_load(f)
+        yaml_paths = kf_data.get('paths', {})
+        if args.clean is None:
+            if 'clean' not in yaml_paths:
+                parser.error('--clean not provided and no paths.clean in keyframes YAML')
+            args.clean = Path(yaml_paths['clean'])
+        if args.real_fog is None:
+            if 'real_fog' not in yaml_paths:
+                parser.error('--real_fog not provided and no paths.real_fog in keyframes YAML')
+            args.real_fog = Path(yaml_paths['real_fog'])
+
+    if args.clean is None:
+        parser.error('--clean is required (provide via CLI or paths.clean in keyframes YAML)')
+    if args.real_fog is None:
+        parser.error('--real_fog is required (provide via CLI or paths.real_fog in keyframes YAML)')
+
     # Derive match identifier from keyframes YAML filename (e.g. matched1.yaml → match1)
     match_tag = None
     if args.keyframes:

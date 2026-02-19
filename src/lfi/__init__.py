@@ -3,8 +3,7 @@ Lidar Fault Injection (lfi) package.
 
 Provides fault injection models for simulating sensor degradation:
 - Fog/visibility degradation (FOG_Injector)
-- Rain effects (RAIN_Injection)  
-- Particle occlusion/deletion (dirt)
+- Rain effects (RAIN_Injection)
 
 Main entry point: apply_fault_model()
 """

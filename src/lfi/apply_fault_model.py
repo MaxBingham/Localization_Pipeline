@@ -3,7 +3,6 @@ import os
 import sys
 import numpy as np
 import json
-from lfi.fault_models.dirt import apply_dirt
 from lfi.fault_models.fog_injector import FogSimulator
 from lfi.fault_models.rain_injector import RainSimulator
 
@@ -42,7 +41,7 @@ def apply_fault_model(
     Args:
         points: (N, 3) or (N, 4) array [x, y, z] or [x, y, z, intensity]
                 If 3 columns provided, intensity=0.5 is auto-added for processing
-        faultmodel: Type of fault model ("fog", "rain", "dirt", "none")
+        faultmodel: Type of fault model ("fog", "rain", "none")
         visibility: Visibility in meters (for fog)
         rain_rate: Rain rate in mm/h (for rain)
         fog_metric: Fog parameterization to use ("distance" or "chamfer")
@@ -69,18 +68,6 @@ def apply_fault_model(
         raise ValueError(f"points must have 3 or 4 columns, got {points.shape[1]}")
 
     n_in = points.shape[0]
-
-    # --- Dirt ---------------------------------------------------------------
-    if faultmodel == "dirt":
-        result = apply_dirt(points, keep_pct=0.50)
-
-        _FAULT_STATS["total_frames"] += 1
-        _FAULT_STATS["total_points"] += n_in
-        _FAULT_STATS["total_deleted"] += n_in - result.shape[0]
-        save_fault_stats()
-
-        # Return same shape as input
-        return result if had_intensity else result[:, :3]
 
     # --- Fog ----------------------------------------------------------------
     if faultmodel == "fog":
