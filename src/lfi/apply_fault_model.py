@@ -79,6 +79,7 @@ def apply_fault_model(
         _FAULT_STATS["total_backscattered"] += sim.stats.get("backscattered", 0)
         _FAULT_STATS["total_modified"] += sim.stats.get("modified", 0)
         save_fault_stats()
+        save_distance_stats(visibility, fog_metric)
 
         return result
 
