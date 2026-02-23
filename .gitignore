@@ -50,6 +50,6 @@ Thumbs.db
 # Design notes
 proposed_fixes.md
 
-# Matched sequence keyframe files (generated per-run, except matched1.yaml)
-matched[2-9].yaml
+# Matched sequence keyframe files (generated per-run, except matched1-5.yaml)
+matched[6-9].yaml
 matched[1-9][0-9].yaml
