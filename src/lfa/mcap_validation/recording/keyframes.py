@@ -8,12 +8,15 @@ from typing import List, Dict, Tuple, NamedTuple, Optional
 import yaml
 import numpy as np
 
+from lfa.mcap_validation.analysis.crop import validate_roi
+
 
 class KeyframeSequence(NamedTuple):
     """Container for keyframe sequence information."""
     frame_pairs: List[Tuple[int, int, str]]  # List of (clean_idx, fog_idx, label)
     label: str
     is_sequence: bool  # True if this was a range, False if single frame
+    roi: Optional[Dict] = None  # 3D bounding box {x_min, x_max, y_min, ...}
 
 
 def find_nearest_frame_by_timestamp(frames: List[Dict], target_time: float, tolerance: float = 0.1) -> int:
@@ -213,6 +216,10 @@ def load_keyframes(keyframe_path: Path, clean_frames: List[Dict], fog_frames: Li
             fog_time = kf.get('fog_time')
             label = kf.get('label', f'keyframe_{i:03d}')
             
+            # Parse optional ROI
+            raw_roi = kf.get('roi', None)
+            roi = validate_roi(raw_roi, label) if raw_roi else None
+            
             if clean_time is None or fog_time is None:
                 raise ValueError(f"Keyframe {i}: missing clean_time or fog_time in timestamp mode")
             
@@ -281,7 +288,11 @@ def load_keyframes(keyframe_path: Path, clean_frames: List[Dict], fog_frames: Li
             else:
                 raise ValueError(f"Keyframe {i} ({label}): clean_time and fog_time must both be scalars or both be [ref, duration] lists")
             
-            sequences.append(KeyframeSequence(frame_pairs, label, is_sequence))
+            sequences.append(KeyframeSequence(frame_pairs, label, is_sequence, roi))
+            if roi:
+                print(f"    ROI: x[{roi.get('x_min','')},{roi.get('x_max','')}] "
+                      f"y[{roi.get('y_min','')},{roi.get('y_max','')}] "
+                      f"z[{roi.get('z_min','')},{roi.get('z_max','')}]")
             total_frame_pairs += len(frame_pairs)
         
         # Validate offset consistency
@@ -327,6 +338,10 @@ def load_keyframes(keyframe_path: Path, clean_frames: List[Dict], fog_frames: Li
             fog_idx = kf.get('fog_idx')
             label = kf.get('label', f'keyframe_{i:03d}')
             
+            # Parse optional ROI
+            raw_roi = kf.get('roi', None)
+            roi = validate_roi(raw_roi, label) if raw_roi else None
+            
             if clean_idx is None or fog_idx is None:
                 raise ValueError(f"Keyframe {i}: missing clean_idx or fog_idx")
             
@@ -354,7 +369,11 @@ def load_keyframes(keyframe_path: Path, clean_frames: List[Dict], fog_frames: Li
                 frame_pairs.append((c_idx, f_idx, pair_label))
             
             is_sequence = (clean_len > 1)
-            sequences.append(KeyframeSequence(frame_pairs, label, is_sequence))
+            sequences.append(KeyframeSequence(frame_pairs, label, is_sequence, roi))
+            if roi:
+                print(f"    ROI: x[{roi.get('x_min','')},{roi.get('x_max','')}] "
+                      f"y[{roi.get('y_min','')},{roi.get('y_max','')}] "
+                      f"z[{roi.get('z_min','')},{roi.get('z_max','')}]")
             total_frame_pairs += len(frame_pairs)
     
     # Print summary

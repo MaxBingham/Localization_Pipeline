@@ -71,7 +71,38 @@ Five matched sequences are provided (`matched1.yaml` – `matched5.yaml`), each
 covering a different driving scenario (Autobahn, Landstraße, Innerstädtisch,
 etc.).
 
-### Run a single match — distributional metrics only (Stage 1)
+### Stage selection
+
+Two independent analysis stages can be run individually or together:
+
+| Flag | Stage | What it produces |
+|---|---|---|
+| `--distributional` | Stage 1 | Extinction coefficients, survival/deletion curves, intensity ratios |
+| `--geometric` | Stage 2 | Per-keyframe Chamfer, Hausdorff, intensity metrics (requires `--keyframes`) |
+
+If **neither** flag is given, **both** stages run (backward compatible).
+
+### Distributional only (Stage 1)
+
+```bash
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --distributional \
+    --keyframes matched1.yaml \
+    --visibility 100 \
+    --output results/validation
+```
+
+### Geometric only (Stage 2)
+
+```bash
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --geometric \
+    --keyframes matched1.yaml \
+    --visibility 100 \
+    --output results/validation
+```
+
+### Both stages (default)
 
 ```bash
 PYTHONPATH=src python -m lfa.mcap_validation.cli \
@@ -80,23 +111,12 @@ PYTHONPATH=src python -m lfa.mcap_validation.cli \
     --output results/validation
 ```
 
-### Run a single match — with geometric metrics (Stage 1 + 2)
+### With plots
 
 ```bash
 PYTHONPATH=src python -m lfa.mcap_validation.cli \
     --keyframes matched1.yaml \
     --visibility 100 \
-    --save_synthetic \
-    --output results/validation
-```
-
-### Run a single match — with plots
-
-```bash
-PYTHONPATH=src python -m lfa.mcap_validation.cli \
-    --keyframes matched1.yaml \
-    --visibility 100 \
-    --save_synthetic \
     --generate-plots \
     --plot-format pdf --plot-dpi 600 \
     --output results/validation
@@ -122,29 +142,29 @@ PYTHONPATH=src python -m lfa.mcap_validation.cli \
 # Match 1 — Autobahn
 PYTHONPATH=src python -m lfa.mcap_validation.cli \
     --keyframes matched1.yaml --visibility 100 \
-    --save_synthetic --output results/validation
+    --output results/validation
 
 # Match 2 — Autobahnauffahrt
 PYTHONPATH=src python -m lfa.mcap_validation.cli \
     --keyframes matched2.yaml --visibility 140 \
     --skip_seconds_clean 16.629 --max_frames_clean 338 \
     --skip_seconds_fog 8.818   --max_frames_fog 283 \
-    --save_synthetic --output results/validation
+    --output results/validation
 
 # Match 3 — Landstraße
 PYTHONPATH=src python -m lfa.mcap_validation.cli \
     --keyframes matched3.yaml --visibility 100 \
-    --save_synthetic --output results/validation
+    --output results/validation
 
 # Match 4 — Innerstädtisch
 PYTHONPATH=src python -m lfa.mcap_validation.cli \
     --keyframes matched4.yaml --visibility 100 \
-    --save_synthetic --output results/validation
+    --output results/validation
 
 # Match 5 — Garching Marktplatz
 PYTHONPATH=src python -m lfa.mcap_validation.cli \
     --keyframes matched5.yaml --visibility 100 \
-    --save_synthetic --output results/validation
+    --output results/validation
 ```
 
 ---
@@ -153,10 +173,12 @@ PYTHONPATH=src python -m lfa.mcap_validation.cli \
 
 | Flag | Description |
 |---|---|
+| `--distributional` | Run Stage 1 only (distributional comparison) |
+| `--geometric` | Run Stage 2 only (geometric comparison, requires `--keyframes`) |
 | `--keyframes` | YAML with matched frame pairs / MCAP paths (recommended) |
 | `--clean` / `--real_fog` | Explicit MCAP paths (override YAML `paths:`) |
 | `--visibility` | Target fog visibility in metres (**required**) |
-| `--save_synthetic` | Enable Stage 2 (geometric metrics) |
+| `--save_synthetic` | Write the synthetic fog MCAP to disk |
 | `--generate-plots` | Auto-generate plots after validation |
 | `--plot-format` | `png` (default), `pdf`, or `svg` |
 | `--plot-dpi` | Plot resolution (default `150`) |
@@ -168,6 +190,8 @@ PYTHONPATH=src python -m lfa.mcap_validation.cli \
 | `--max_frames_clean` | Max frames to load from clean MCAP |
 | `--max_frames_fog` | Max frames to load from fog MCAP |
 | `--sample_frames` | Overlay every N-th frame (default `10`, `0` = disable) |
+
+If neither `--distributional` nor `--geometric` is given, both stages run.
 
 ---
 
@@ -203,3 +227,34 @@ keyframes:
 
 Timestamps are absolute Unix epoch values. Duration defines the temporal window
 to extract from each recording.
+
+### Object-level ROI cropping
+
+To compare a specific object (e.g. a street sign or guardrail) instead of the
+full frame, add an `roi` block to a keyframe entry. The ROI defines a 3D
+axis-aligned bounding box in the LiDAR sensor frame. Only points inside the
+box are used for the geometric comparison.
+
+```yaml
+keyframes:
+  # Full-frame comparison (no roi)
+  - clean_idx: 50
+    fog_idx: 42
+    label: full_frame_landmark
+
+  # Object-level comparison (cropped to street sign)
+  - clean_idx: 120
+    fog_idx: 102
+    label: street_sign_A
+    roi:
+      x_min: 10.0
+      x_max: 13.0
+      y_min: -1.5
+      y_max: 1.5
+      z_min: 0.0
+      z_max: 4.0
+```
+
+Any axis can be omitted to leave it unconstrained (e.g. omit `z_min`/`z_max`
+to select a vertical column). The ROI works with both timestamp and index
+modes and can be mixed freely — some keyframes full-frame, others cropped.
