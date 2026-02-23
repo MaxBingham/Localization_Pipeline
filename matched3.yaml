@@ -6,8 +6,8 @@
 # Fog timestamp:   1769785781.206009379s
 
 paths:
-  clean: /media/max/Linux Mint 21_3 Cinnamon 64-bit/Match3/clean.mcap
-  real_fog: /media/max/Linux Mint 21_3 Cinnamon 64-bit/Match3/fog.mcap
+  clean: /media/ubuntu/Linux Mint 21_3 Cinnamon 64-bit/Match3/clean.mcap
+  real_fog: /media/ubuntu/Linux Mint 21_3 Cinnamon 64-bit/Match3/Fog.mcap
 
 keyframes:
   - clean_time: [1770132523.885000127, 10.0]

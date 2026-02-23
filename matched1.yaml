@@ -9,8 +9,8 @@
 #            Fog   = 1769786241.163 + 28.376 = 1769786269.539s
 
 paths:
-  clean: /media/max/Linux Mint 21_3 Cinnamon 64-bit/NebelDaten/Nebel_Validierung/2026_02_03-15-33-44_perception_raw/mcap4
-  real_fog: /media/max/Linux Mint 21_3 Cinnamon 64-bit/NebelDaten/Nebel_Autobahn_1/2026_01_30-15-14-00_perception_raw/mcap3
+  clean: /media/ubuntu/Linux Mint 21_3 Cinnamon 64-bit/Match1/2026_02_03-15-33-44_perception_raw_4.mcap
+  real_fog: /media/ubuntu/Linux Mint 21_3 Cinnamon 64-bit/Match1/2026_01_30-15-14-00_perception_raw_3.mcap
 
 keyframes:
   # 10-second matched sequence starting from landmark

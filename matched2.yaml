@@ -24,8 +24,8 @@
 #     --output results/validation/autobahn2_v140
 
 paths:
-  clean: /home/max/Development/lidar-fault-localization/data/mcap/2_Clean_16.629.mcap
-  real_fog: /home/max/Development/lidar-fault-localization/data/mcap/2_Foggy_8.818.mcap
+  clean: /media/ubuntu/Linux Mint 21_3 Cinnamon 64-bit/Match2/2_Clean_16.629.mcap
+  real_fog: /media/ubuntu/Linux Mint 21_3 Cinnamon 64-bit/Match2/2_Foggy_8.818.mcap
 
 keyframes:
   # Matched sequence starting from the landmark offsets encoded in filenames
