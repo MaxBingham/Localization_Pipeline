@@ -27,3 +27,9 @@ venv/
 
 # IDE
 .vscode/
+
+# Matched sequence YAML files
+matched*.yaml
+
+# Proposed fixes
+proposed_fixes.md
