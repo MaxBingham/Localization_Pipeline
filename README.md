@@ -1,71 +1,205 @@
-# LiDAR Fault Localization
+# MCAP Fog Validation (`feature/mcap`)
 
-Framework for **fault injection, evaluation, and visualization** of LiDAR degradation
-(e.g. fog, rain) using KITTI sequences and KISS-ICP.
+This branch is used for **validation** of the synthetic fog model.
+It compares the statistics of **real fog** recordings (MCAP) against
+**synthetically generated fog** (applied to clean LiDAR data) to determine
+how closely the simulation matches reality.
 
-It automates:
-- Fault injection into point clouds
-- Odometry evaluation (KISS-ICP + EVO)
-- Metric extraction (geometry, intensity, range)
-- CSV + publication-ready plot generation
+Metrics produced include extinction coefficients, survival/deletion curves,
+intensity attenuation ratios, and geometric distances (Chamfer, Hausdorff).
 
 ---
 
-## Project Structure (simplified)
+## Repository Layout
 
-lidar-fault-localization/
-├── data/ # KITTI data
-├── external/ # KISS-ICP, EVO
-├── results/ # CSVs and plots
+```
+MCAP/
+├── matched1.yaml … matched5.yaml   # per-match keyframe definitions
+├── keyframes.yaml                   # (optional) single-match shorthand
+├── data/mcap/                       # place MCAP recordings here
 ├── src/
-│ ├── lfi/ # Fault injection (fog, rain)
-│ ├── lfa/ # Metric computation
-│ └── lfl/ # Experiment runner + plotting
-├── setup.sh
+│   ├── lfa/mcap_validation/         # validation pipeline (loader, metrics, CLI)
+│   ├── lfi/                         # fault injection (fog / rain models)
+│   └── lfl/                         # experiment runner (KITTI pipeline, not used here)
+├── kiss_icp_modifications/          # patched KISS-ICP (used by lfl, not by validation)
+├── results/                         # generated output (git-ignored)
+├── setup.sh                         # full environment bootstrap
 ├── pyproject.toml
-└── README.md
-
+└── requirements.txt
+```
 
 ---
 
-## Setup (recommended)
+## Installation
 
 ```bash
 git clone <repo-url>
-cd lidar-fault-localization
+cd MCAP
+git checkout feature/mcap
 
+# Option A — automated (installs system deps + venv + packages)
 chmod +x setup.sh
 ./setup.sh
-
 source venv/bin/activate
-lfl_pipeline --help
 
+# Option B — manual
+python3 -m venv venv
+source venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt
+pip install -e .
+```
+
+The MCAP-specific packages (`mcap`, `mcap-ros2-support`) are already listed in
+`requirements.txt`.
 
 ---
 
-## Running Experiments 
+## Data Preparation
 
-#CSV Output
-python -m lfl.runner \
-  --fault_model fog \
-  --sequences 03 07 \
-  --data_root data/kitti
+Place (or symlink) your MCAP recordings into `data/mcap/`.
+Each `matchedN.yaml` file already contains absolute paths to the clean and fog
+recordings under its `paths:` section — update those paths to match your
+machine.
 
-#Publication-ready plots only (PDF, 600 DPI)
-python -m lfl.runner \
-  --fault_model fog \
-  --sequences 03 07 \
-  --generate_plots minimal \
-  --plot_format pdf \
-  --plot_dpi 600
+---
 
-#Custom fog visibility range
-python -m lfl.runner \
-  --fault_model fog \
-  --sequence 07 \
-  --fog_range 30 250 10
+## Usage
 
-#Rain experiments
-python -m lfl.runner \
-  --fault_model rain \
-  --sequences 03 07
+The pipeline is run **once per matched sequence**.
+Five matched sequences are provided (`matched1.yaml` – `matched5.yaml`), each
+covering a different driving scenario (Autobahn, Landstraße, Innerstädtisch,
+etc.).
+
+### Run a single match — distributional metrics only (Stage 1)
+
+```bash
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --keyframes matched1.yaml \
+    --visibility 100 \
+    --output results/validation
+```
+
+### Run a single match — with geometric metrics (Stage 1 + 2)
+
+```bash
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --keyframes matched1.yaml \
+    --visibility 100 \
+    --save_synthetic \
+    --output results/validation
+```
+
+### Run a single match — with plots
+
+```bash
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --keyframes matched1.yaml \
+    --visibility 100 \
+    --save_synthetic \
+    --generate-plots \
+    --plot-format pdf --plot-dpi 600 \
+    --output results/validation
+```
+
+### Trim long recordings
+
+Some matches need temporal trimming (e.g. `matched2.yaml` encodes the offsets
+in the filename). Use the trim flags:
+
+```bash
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --keyframes matched2.yaml \
+    --visibility 140 \
+    --skip_seconds_clean 16.629 --max_frames_clean 338 \
+    --skip_seconds_fog 8.818   --max_frames_fog 283 \
+    --output results/validation
+```
+
+### Repeat for every match
+
+```bash
+# Match 1 — Autobahn
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --keyframes matched1.yaml --visibility 100 \
+    --save_synthetic --output results/validation
+
+# Match 2 — Autobahnauffahrt
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --keyframes matched2.yaml --visibility 140 \
+    --skip_seconds_clean 16.629 --max_frames_clean 338 \
+    --skip_seconds_fog 8.818   --max_frames_fog 283 \
+    --save_synthetic --output results/validation
+
+# Match 3 — Landstraße
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --keyframes matched3.yaml --visibility 100 \
+    --save_synthetic --output results/validation
+
+# Match 4 — Innerstädtisch
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --keyframes matched4.yaml --visibility 100 \
+    --save_synthetic --output results/validation
+
+# Match 5 — Garching Marktplatz
+PYTHONPATH=src python -m lfa.mcap_validation.cli \
+    --keyframes matched5.yaml --visibility 100 \
+    --save_synthetic --output results/validation
+```
+
+---
+
+## CLI Reference
+
+| Flag | Description |
+|---|---|
+| `--keyframes` | YAML with matched frame pairs / MCAP paths (recommended) |
+| `--clean` / `--real_fog` | Explicit MCAP paths (override YAML `paths:`) |
+| `--visibility` | Target fog visibility in metres (**required**) |
+| `--save_synthetic` | Enable Stage 2 (geometric metrics) |
+| `--generate-plots` | Auto-generate plots after validation |
+| `--plot-format` | `png` (default), `pdf`, or `svg` |
+| `--plot-dpi` | Plot resolution (default `150`) |
+| `--no-sanity-checks` | Skip BEV overlay image generation |
+| `--topic` | LiDAR topic (default `/sensing/lidar/concatenated/pointcloud`) |
+| `--voxel_size` | Voxel downsampling size in metres (default `0.2`) |
+| `--skip_seconds_clean` | Skip first N seconds of the clean MCAP |
+| `--skip_seconds_fog` | Skip first N seconds of the fog MCAP |
+| `--max_frames_clean` | Max frames to load from clean MCAP |
+| `--max_frames_fog` | Max frames to load from fog MCAP |
+| `--sample_frames` | Overlay every N-th frame (default `10`, `0` = disable) |
+
+---
+
+## Output
+
+Each run creates a timestamped subdirectory:
+
+```
+results/validation/match1_data_<timestamp>/
+├── aggregate_metrics.csv           # extinction coeff, RMSE, correlation
+├── range_binned_metrics.csv        # survival / deletion curves by distance
+├── intensity_ratio_by_distance.csv # intensity attenuation ratios
+├── keyframe_metrics_detailed.csv   # per-frame Chamfer / Hausdorff (Stage 2)
+├── keyframe_metrics_summary.csv    # aggregated stats per sequence (Stage 2)
+├── sanity_overlays/                # BEV overlay images (Stage 2)
+└── plots/                          # generated plots (--generate-plots)
+```
+
+---
+
+## Matched Sequence YAML Format
+
+```yaml
+paths:
+  clean: /absolute/path/to/clean.mcap
+  real_fog: /absolute/path/to/fog.mcap
+
+keyframes:
+  - clean_time: [<epoch_start>, <duration_seconds>]
+    fog_time:   [<epoch_start>, <duration_seconds>]
+    label: descriptive_name
+```
+
+Timestamps are absolute Unix epoch values. Duration defines the temporal window
+to extract from each recording.
