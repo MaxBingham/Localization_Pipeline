@@ -93,8 +93,68 @@ Plots are saved to `results/plots/<run_name>/`.
 
 ---
 
-## Output
+## Results & Output
 
-- `results/point_cloud_metrics.csv` — per-run point deletion/backscatter stats
-- `results/localization_metrics.csv` — APE and RPE (RMSE, mean, median, std)
-- `results/latest/` — per-scan metrics and survival curves (CSV + JSON)
+Every pipeline run (single or batch) writes results into a **timestamped directory** under `results/`:
+
+```
+results/
+├── latest -> 2026-02-23_13-28-33/   # symlink — always points to the most recent run
+├── 2026-02-23_13-28-33/              # individual run directory
+│   ├── <seq>_gt_kitti.txt            # ground-truth poses (KITTI format)
+│   ├── <seq>_poses_kitti.txt         # estimated poses (KITTI format)
+│   ├── config.yml                    # KISS-ICP config used for this run
+│   ├── result_metrics.log            # KISS-ICP summary metrics
+│   └── evo/
+│       ├── ape.zip                   # EVO APE result (Absolute Pose Error)
+│       └── rpe.zip                   # EVO RPE result (Relative Pose Error)
+├── localization_metrics_<run_name>.csv   # APE/RPE stats across a batch sweep
+├── point_cloud_metrics_<run_name>.csv    # point deletion/backscatter stats
+└── distance_metrics_<run_name>.csv       # distance-binned fault stats (fog only)
+```
+
+### Finding results from the most recent run
+
+The `results/latest` symlink is updated after every run, so you can always access the most recent output without knowing the timestamp:
+
+```bash
+ls results/latest/evo/
+# ape.zip  rpe.zip
+```
+
+### Plotting EVO results
+
+The `ape.zip` and `rpe.zip` files contain serialized EVO result objects. Use `evo_res` to visualize them:
+
+```bash
+# Plot APE for the most recent run
+evo_res results/latest/evo/ape.zip -p
+
+# Plot RPE for the most recent run
+evo_res results/latest/evo/rpe.zip -p
+
+# Save plot to file instead of displaying
+evo_res results/latest/evo/ape.zip --save_plot ape_plot.pdf
+
+# Compare APE across multiple runs
+evo_res results/2026-02-10_10-12-04/evo/ape.zip results/2026-02-23_13-28-33/evo/ape.zip -p
+```
+
+If you ran with `--visualize`, the run directory also contains pre-rendered plots:
+
+```bash
+results/latest/evo/ape_xz.png   # APE trajectory overlay (XZ plane)
+results/latest/evo/rpe_xz.png   # RPE trajectory overlay (XZ plane)
+```
+
+### Batch sweep CSVs
+
+After a batch sweep via `lfl.runner`, aggregate metrics are saved as CSVs in `results/` named with the run parameters:
+
+| File | Contents |
+|------|----------|
+| `localization_metrics_<run_name>.csv` | APE & RPE (RMSE, mean, median, std) per config |
+| `point_cloud_metrics_<run_name>.csv` | Total/deleted/backscattered point counts per config |
+| `distance_metrics_<run_name>.csv` | Per-distance-bin fault statistics (fog only) |
+
+The `<run_name>` encodes the fault model, metric, sequences, and timestamp, e.g. `fog_distance_seq00_01_02_03_04_05_06_07_08_09_10_20260223_115616`.
